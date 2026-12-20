@@ -2,16 +2,33 @@ SHELL := bash
 
 BIN_DIR := bin
 APP_NAME := analyzer-api
+NODE_CONTAINER_IMAGE := node:26-alpine
 
 .PHONY: help
 help: SHELL := bash
 help:
 	@echo -e "$(subst $(newline),\n,$(usage_text))"
 
-.PHONY: lint
-lint:
+.PHONY: lint-go
+lint-go:
 	go vet ./...
 	go tool staticcheck ./...
+
+.PHONY: lint-md
+lint-md:
+	npm run lint-md
+
+.PHONY: lint-md-docker
+lint-md-docker:
+	docker run \
+	  --rm \
+	  --user "$$(id -u):$$(id -g)" \
+	  --env npm_config_cache=/tmp/.npm \
+	  --env npm_config_update_notifier=false \
+	  --volume "$(CURDIR):/work" \
+	  --workdir /work \
+	  $(NODE_CONTAINER_IMAGE) \
+	  sh -c 'npm ci --no-audit --no-fund && npm run lint-md'
 
 .PHONY: build
 build:
@@ -46,11 +63,13 @@ Targets:
 
   help              Show this guide
 
-  lint              Run \`go vet\` and \`go tool staticcheck\`
+  lint-go           Run \`go vet\` and \`go tool staticcheck\`
+  lint-md           Run Prettier on Markdown files
+  lint-md-docker    Run Prettier on Markdown files in a Docker container
 
   test              Run all tests
   test-unit         Run all unit tests
 
-  docker-up         Run `docker compose up`
-  docker-down       Run `docker compose down`
+  docker-up         Run \`docker compose up\`
+  docker-down       Run \`docker compose down\`
 endef
