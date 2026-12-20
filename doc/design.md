@@ -128,7 +128,7 @@ A successful response has `200` code. Example response body:
       "messages_skipped": 0,
       "error": null,
       "created_at": "2026-12-19T16:49:09Z",
-      "completed_at": null
+      "finished_at": null
     }
   ]
 }
