@@ -1,0 +1,33 @@
+# Agent instructions
+
+## Documentation
+
+Don't change files in the [doc](doc) directory without the
+developer's acceptance. Propose the change, explain why it's needed,
+and wait for the developer to accept it before you edit the file.
+
+## Testing
+
+Implement every feature test-first, in two phases, following the
+_Testing_ section of [doc/design.md](doc/design.md).
+
+### Phase 1: Tests
+
+1. Write automated tests that state the behavior the design specifies:
+   endpoints, status codes, response bodies, domain rules and edge
+   cases. Write no implementation code beyond the stubs the tests need
+   to compile.
+2. Run the tests and confirm they fail for the expected reason.
+3. Present the tests to the developer and revise them based on their
+   feedback. Repeat until the developer accepts them.
+
+### Phase 2: Implementation
+
+4. Write the least implementation code that makes the accepted tests
+   pass, then refactor with the tests passing.
+5. Don't change accepted tests. If one seems wrong, or the design
+   doesn't cover a behavior, stop and explain the problem to the
+   developer, then wait for them to accept the change before you edit
+   the test.
+
+A feature is done only when its accepted tests pass with `make test`.

@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "defaultMode": "plan",
+    "deny": ["Bash(git push)", "Bash(git push *)", "Edit(/.claude/settings*.json)", "Read(.env)", "Read(.env.*)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.go) go fmt \"$f\" >/dev/null ;; *.md) (cd \"$CLAUDE_PROJECT_DIR\" && npx --no-install prettier --write \"$f\" >/dev/null) ;; esac; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}
