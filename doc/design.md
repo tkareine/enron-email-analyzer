@@ -360,13 +360,13 @@ Because every `Message-ID` is unique, it can't be used to detect duplicates.
 
 ## Components
 
-| Package            | Responsibility                                                |
-| ------------------ | ------------------------------------------------------------- |
-| `cmd/analyzer-api` | Config, wiring, graceful shutdown                             |
-| `internal/api`     | HTTP handlers and JSON                                        |
-| `internal/job`     | Run lifecycle: progress, completion, failure, stale-run sweep |
-| `internal/ingest`  | `io.Reader` in, sender counts out                             |
-| `internal/store`   | Postgres queries (`pgx`) and embedded migrations              |
+| Package             | Responsibility                                                |
+| ------------------- | ------------------------------------------------------------- |
+| `cmd/analyzer-api`  | Config, wiring, graceful shutdown                             |
+| `internal/api`      | HTTP handlers and JSON                                        |
+| `internal/database` | Postgres queries (`pgx`) and embedded migrations              |
+| `internal/ingest`   | `io.Reader` in, sender counts out                             |
+| `internal/job`      | Run lifecycle: progress, completion, failure, stale-run sweep |
 
 ## Configuration
 
