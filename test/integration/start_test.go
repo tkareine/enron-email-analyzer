@@ -1,0 +1,353 @@
+package integration
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"enron-email-analyzer/test/fixture"
+	"enron-email-analyzer/test/support"
+)
+
+const archiveFilename = "enron_mail_20150507.tar.gz"
+
+type startResponse struct {
+	ID            string `json:"id"`
+	Filename      string `json:"filename"`
+	AnalysisState string `json:"analysis_state"`
+}
+
+type errorResponse struct {
+	Error *string `json:"error"`
+}
+
+func TestStartAcceptsArchive(t *testing.T) {
+	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+
+	resp := postStart(t, env, "application/json", filenameBody(t, archiveFilename))
+
+	got := requireAccepted(t, resp, archiveFilename)
+	requireAnalysisRow(t, env, got.ID, archiveFilename)
+	if n := env.CountAnalyses(t); n != 1 {
+		t.Errorf("analyses in database = %d, want 1", n)
+	}
+}
+
+func TestStartCreatesNewAnalysisForEachRequestOfSameFile(t *testing.T) {
+	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+
+	first := requireAccepted(t, postStart(t, env, "application/json", filenameBody(t, archiveFilename)), archiveFilename)
+	second := requireAccepted(t, postStart(t, env, "application/json", filenameBody(t, archiveFilename)), archiveFilename)
+
+	if first.ID == second.ID {
+		t.Errorf("both requests got analysis id %s, want distinct ids", first.ID)
+	}
+	requireAnalysisRow(t, env, first.ID, archiveFilename)
+	requireAnalysisRow(t, env, second.ID, archiveFilename)
+	if n := env.CountAnalyses(t); n != 2 {
+		t.Errorf("analyses in database = %d, want 2", n)
+	}
+}
+
+func TestStartAcceptsSymlinkPointingWithinArchiveDir(t *testing.T) {
+	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	target := fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+	const link = "latest.tar.gz"
+	if err := os.Symlink(target, filepath.Join(env.ArchiveDir, link)); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+
+	resp := postStart(t, env, "application/json", filenameBody(t, link))
+
+	got := requireAccepted(t, resp, link)
+	requireAnalysisRow(t, env, got.ID, link)
+}
+
+func TestStartRejectsBadRequest(t *testing.T) {
+	tests := []struct {
+		name        string
+		contentType string
+		body        string
+	}{
+		{"body is not JSON", "application/json", `filename=` + archiveFilename},
+		{"body is empty", "application/json", ``},
+		{"body is truncated JSON", "application/json", `{"filename": "` + archiveFilename},
+		{"body is a JSON array", "application/json", `["` + archiveFilename + `"]`},
+		{"Content-Type is missing", "", `{"filename": "` + archiveFilename + `"}`},
+		{"Content-Type is not JSON", "text/plain", `{"filename": "` + archiveFilename + `"}`},
+		{"filename is missing", "application/json", `{}`},
+		{"filename is null", "application/json", `{"filename": null}`},
+		{"filename is not a string", "application/json", `{"filename": 42}`},
+		{"filename is empty", "application/json", `{"filename": ""}`},
+		{"filename is dot", "application/json", `{"filename": "."}`},
+		{"filename is dot-dot", "application/json", `{"filename": ".."}`},
+		{"filename is a relative path", "application/json", `{"filename": "sub/` + archiveFilename + `"}`},
+		{"filename is a parent path", "application/json", `{"filename": "../` + archiveFilename + `"}`},
+		{"filename is an absolute path", "application/json", `{"filename": "/etc/passwd"}`},
+		{"filename ends with a path separator", "application/json", `{"filename": "` + archiveFilename + `/"}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := support.NewTestEnv(t, support.TestEnvOptions{})
+			// A valid archive exists, so that only the request itself is
+			// wrong.
+			fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+
+			resp := postStart(t, env, tt.contentType, tt.body)
+
+			requireError(t, resp, http.StatusBadRequest)
+			requireNoAnalyses(t, env)
+		})
+	}
+}
+
+func TestStartRejectsFilenameNotMatchingRegularFile(t *testing.T) {
+	tests := []struct {
+		name     string
+		filename string
+		setup    func(t *testing.T, archiveDir string)
+	}{
+		{
+			name:     "file doesn't exist",
+			filename: archiveFilename,
+			setup:    func(t *testing.T, archiveDir string) {},
+		},
+		{
+			name:     "file is a directory",
+			filename: archiveFilename,
+			setup: func(t *testing.T, archiveDir string) {
+				if err := os.Mkdir(filepath.Join(archiveDir, archiveFilename), 0o755); err != nil {
+					t.Fatalf("mkdir: %v", err)
+				}
+			},
+		},
+		{
+			name:     "file is a dangling symlink",
+			filename: archiveFilename,
+			setup: func(t *testing.T, archiveDir string) {
+				if err := os.Symlink(filepath.Join(archiveDir, "missing.tar.gz"), filepath.Join(archiveDir, archiveFilename)); err != nil {
+					t.Fatalf("symlink: %v", err)
+				}
+			},
+		},
+		{
+			name:     "file is a symlink pointing outside archive dir",
+			filename: archiveFilename,
+			setup: func(t *testing.T, archiveDir string) {
+				outside := fixture.WriteFile(t, t.TempDir(), archiveFilename, fixture.SmallArchive(t))
+				if err := os.Symlink(outside, filepath.Join(archiveDir, archiveFilename)); err != nil {
+					t.Fatalf("symlink: %v", err)
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := support.NewTestEnv(t, support.TestEnvOptions{})
+			tt.setup(t, env.ArchiveDir)
+
+			resp := postStart(t, env, "application/json", filenameBody(t, tt.filename))
+
+			requireError(t, resp, http.StatusNotFound)
+			requireNoAnalyses(t, env)
+		})
+	}
+}
+
+func TestStartRejectsFileNotGzipTarArchive(t *testing.T) {
+	tests := []struct {
+		name    string
+		content func(t *testing.T) []byte
+	}{
+		{"file is empty", func(t *testing.T) []byte { return nil }},
+		{"file is plain text", func(t *testing.T) []byte { return fixture.Mail("kay.mann@enron.com", "plain") }},
+		{"file is an uncompressed tar archive", func(t *testing.T) []byte {
+			return fixture.Tar(t, fixture.File{Name: "maildir/mann-k/inbox/1.", Content: fixture.Mail("kay.mann@enron.com", "tar")})
+		}},
+		{"file is gzip but not a tar archive", func(t *testing.T) []byte {
+			return fixture.Gzip(t, fixture.Mail("kay.mann@enron.com", "gzip"))
+		}},
+		{"file has a truncated gzip header", func(t *testing.T) []byte {
+			return fixture.SmallArchive(t)[:5]
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := support.NewTestEnv(t, support.TestEnvOptions{})
+			fixture.WriteFile(t, env.ArchiveDir, archiveFilename, tt.content(t))
+
+			resp := postStart(t, env, "application/json", filenameBody(t, archiveFilename))
+
+			requireError(t, resp, http.StatusUnprocessableEntity)
+			requireNoAnalyses(t, env)
+		})
+	}
+}
+
+func TestStartRejectsWhenMaxNumJobsIsReached(t *testing.T) {
+	env := support.NewTestEnv(t, support.TestEnvOptions{MaxNumJobs: 1})
+	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+
+	// Occupy the only job slot, as a long-running analysis job would.
+	release, ok := env.Runner.TryReserve()
+	if !ok {
+		t.Fatal("job.Runner.TryReserve: no free slot in an idle runner")
+	}
+
+	resp := postStart(t, env, "application/json", filenameBody(t, archiveFilename))
+
+	requireError(t, resp, http.StatusServiceUnavailable)
+	requireNoAnalyses(t, env)
+
+	// Once the slot is free, the same request is accepted.
+	release()
+
+	resp = postStart(t, env, "application/json", filenameBody(t, archiveFilename))
+
+	got := requireAccepted(t, resp, archiveFilename)
+	requireAnalysisRow(t, env, got.ID, archiveFilename)
+}
+
+// postStart sends POST /start. An empty contentType omits the
+// Content-Type header.
+func postStart(t *testing.T, env *support.TestEnv, contentType, body string) *http.Response {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.Server.URL+"/start", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := env.Server.Client().Do(req)
+	if err != nil {
+		t.Fatalf("POST /start: %v", err)
+	}
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	return resp
+}
+
+func filenameBody(t *testing.T, filename string) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]string{"filename": filename})
+	if err != nil {
+		t.Fatalf("marshal request body: %v", err)
+	}
+	return string(b)
+}
+
+// requireAccepted asserts a 202 response for an analysis of filename, and
+// returns its body.
+func requireAccepted(t *testing.T, resp *http.Response, filename string) startResponse {
+	t.Helper()
+	body := readBody(t, resp)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, http.StatusAccepted, body)
+	}
+	requireJSONContentType(t, resp)
+
+	var got startResponse
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode body %s: %v", body, err)
+	}
+
+	id, err := uuid.Parse(got.ID)
+	if err != nil {
+		t.Fatalf("id = %q, want a UUID: %v", got.ID, err)
+	}
+	if id.Version() != 4 {
+		t.Errorf("id = %q, version %d, want UUIDv4", got.ID, id.Version())
+	}
+	if got.Filename != filename {
+		t.Errorf("filename = %q, want %q", got.Filename, filename)
+	}
+	if got.AnalysisState != "INGESTING" {
+		t.Errorf("analysis_state = %q, want INGESTING", got.AnalysisState)
+	}
+	if loc, want := resp.Header.Get("Location"), "/status?analysis_id="+got.ID; loc != want {
+		t.Errorf("Location = %q, want %q", loc, want)
+	}
+	return got
+}
+
+// requireError asserts an error response with status and a body of the
+// form {"error": "…"}.
+func requireError(t *testing.T, resp *http.Response, status int) {
+	t.Helper()
+	body := readBody(t, resp)
+	if resp.StatusCode != status {
+		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, status, body)
+	}
+	requireJSONContentType(t, resp)
+
+	var got errorResponse
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode body %s: %v", body, err)
+	}
+	if got.Error == nil || *got.Error == "" {
+		t.Errorf("body = %s, want a non-empty error field", body)
+	}
+}
+
+func requireJSONContentType(t *testing.T, resp *http.Response) {
+	t.Helper()
+	ct := resp.Header.Get("Content-Type")
+	mediaType, _, err := mime.ParseMediaType(ct)
+	if err != nil || mediaType != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", ct)
+	}
+}
+
+// requireAnalysisRow asserts that the database has the analysis id of
+// filename. The analysis job may have finished already, but it must not
+// have failed.
+func requireAnalysisRow(t *testing.T, env *support.TestEnv, id, filename string) {
+	t.Helper()
+	var gotFilename, gotState string
+	err := env.AdminPool.QueryRow(t.Context(),
+		"select filename, analysis_state::text from analysis where id = $1", id,
+	).Scan(&gotFilename, &gotState)
+	if errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("analysis %s not found in database", id)
+	}
+	if err != nil {
+		t.Fatalf("query analysis %s: %v", id, err)
+	}
+	if gotFilename != filename {
+		t.Errorf("analysis %s filename = %q, want %q", id, gotFilename, filename)
+	}
+	if gotState != "INGESTING" && gotState != "COMPLETED" {
+		t.Errorf("analysis %s analysis_state = %q, want INGESTING or COMPLETED", id, gotState)
+	}
+}
+
+// requireNoAnalyses asserts that a rejected request left no state behind.
+func requireNoAnalyses(t *testing.T, env *support.TestEnv) {
+	t.Helper()
+	if n := env.CountAnalyses(t); n != 0 {
+		t.Errorf("analyses in database = %d, want 0", n)
+	}
+}
+
+func readBody(t *testing.T, resp *http.Response) []byte {
+	t.Helper()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	return body
+}
