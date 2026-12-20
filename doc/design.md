@@ -404,6 +404,8 @@ Each integration test suite runs an Analyzer API HTTP server in-memory,
 using Go's `net/http/httptest.Server`, and uses [Testcontainers for Go]
 to have a dedicated Postgres server.
 
+The names of logical databases used in tests end with `test`.
+
 Integration tests cover the HTTP endpoints and their responses specified
 in this document.
 
