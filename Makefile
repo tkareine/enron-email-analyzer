@@ -37,12 +37,12 @@ build:
 # Unit and integration tests (integration tests need Docker for Testcontainers)
 .PHONY: test
 test:
-	go test ./...
+	go test -v ./...
 
 # Unit tests only: integration tests skip themselves when testing.Short() is true
 .PHONY: test-unit
 test-unit:
-	go test -short ./...
+	go test -short -v ./...
 
 
 .PHONY: docker-up
