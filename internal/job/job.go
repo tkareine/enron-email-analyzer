@@ -3,13 +3,20 @@ package job
 
 import (
 	"context"
+	"io"
+	"sync"
 
 	"enron-email-analyzer/internal/database"
 )
 
 // Runner runs analysis jobs in the background, at most MaxNumJobs at a
 // time.
-type Runner struct{}
+type Runner struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	slots  chan struct{}
+	wg     sync.WaitGroup
+}
 
 // Config configures a Runner.
 type Config struct {
@@ -20,18 +27,50 @@ type Config struct {
 // NewRunner returns a Runner. Analysis jobs use ctx, the application's
 // context, not the request's.
 func NewRunner(ctx context.Context, cfg Config) *Runner {
-	return &Runner{}
+	ctx, cancel := context.WithCancel(ctx)
+	return &Runner{
+		ctx:    ctx,
+		cancel: cancel,
+		slots:  make(chan struct{}, cfg.MaxNumJobs),
+	}
 }
 
 // TryReserve reserves a slot for one analysis job. It returns ok=false if
 // the number of current analysis jobs is equal to or greater than
-// MaxNumJobs. Call release to free an unused slot.
+// MaxNumJobs. Call release to free an unused slot; calling it more than
+// once is safe.
 func (r *Runner) TryReserve() (release func(), ok bool) {
-	return func() {}, false
+	select {
+	case r.slots <- struct{}{}:
+		return sync.OnceFunc(func() { <-r.slots }), true
+	default:
+		return nil, false
+	}
 }
 
-// Shutdown stops the current analysis jobs, marking their analyses as
-// FAILED, and waits for them to finish.
+// Start runs the analysis job of analysisID in the background, reading
+// archive, in the slot reserved with TryReserve. The job closes archive
+// and releases the slot when it finishes.
+func (r *Runner) Start(release func(), analysisID string, archive io.ReadCloser) {
+	r.wg.Go(func() {
+		defer release()
+		defer archive.Close()
+		// TODO: ingest the archive, test-first with GET /status.
+	})
+}
+
+// Shutdown stops the current analysis jobs and waits for them to finish.
 func (r *Runner) Shutdown(ctx context.Context) error {
-	return database.ErrNotImplemented
+	r.cancel()
+	done := make(chan struct{})
+	go func() {
+		r.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
