@@ -11,8 +11,13 @@ help:
 
 .PHONY: lint-go
 lint-go:
+	@unformatted="$$(gofmt -l .)"; \
+	if [[ -n "$$unformatted" ]]; then \
+	  echo -e "Files not formatted with gofmt (run \`gofmt -w .\`):\n$$unformatted" >&2; \
+	  exit 1; \
+	fi
 	go vet ./...
-	go tool staticcheck ./...
+	staticcheck ./...
 
 .PHONY: lint-md
 lint-md:
@@ -63,7 +68,7 @@ Targets:
 
   help              Show this guide
 
-  lint-go           Run \`go vet\` and \`go tool staticcheck\`
+  lint-go           Run \`gofmt -l\`, \`go vet\`, and \`staticcheck\`
   lint-md           Run Prettier on Markdown files
   lint-md-docker    Run Prettier on Markdown files in a Docker container
 
