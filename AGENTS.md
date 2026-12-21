@@ -30,4 +30,5 @@ _Testing_ section of [doc/design.md](doc/design.md).
    developer, then wait for them to accept the change before you edit
    the test.
 
-A feature is done only when its accepted tests pass with `make test`.
+A feature is done only when code linting passes (`make lint-go`) and the
+feature's accepted tests pass (`make test`).
