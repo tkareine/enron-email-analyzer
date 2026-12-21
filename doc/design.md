@@ -384,8 +384,8 @@ the following:
 - Filenames that are empty, equal to `.` or `..`, or contain a path
   separator
 
-- Any file that's not a regular file, but allow symlinks that point
-  within the directory
+- Any file that's not a regular file, but allow relative symlinks that
+  point within the directory
 
 - Any file outside the directory (use Go's `os.Root`)
 

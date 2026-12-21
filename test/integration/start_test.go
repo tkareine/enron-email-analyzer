@@ -60,11 +60,11 @@ func TestStartCreatesNewAnalysisForEachRequestOfSameFile(t *testing.T) {
 	}
 }
 
-func TestStartAcceptsSymlinkPointingWithinArchiveDir(t *testing.T) {
+func TestStartAcceptsRelativeSymlinkPointingWithinArchiveDir(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
-	target := fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 	const link = "latest.tar.gz"
-	if err := os.Symlink(target, filepath.Join(env.ArchiveDir, link)); err != nil {
+	if err := os.Symlink(archiveFilename, filepath.Join(env.ArchiveDir, link)); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}
 
@@ -134,20 +134,44 @@ func TestStartRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 			},
 		},
 		{
-			name:     "file is a dangling symlink",
+			name:     "file is a dangling relative symlink",
 			filename: archiveFilename,
 			setup: func(t *testing.T, archiveDir string) {
-				if err := os.Symlink(filepath.Join(archiveDir, "missing.tar.gz"), filepath.Join(archiveDir, archiveFilename)); err != nil {
+				if err := os.Symlink("missing.tar.gz", filepath.Join(archiveDir, archiveFilename)); err != nil {
 					t.Fatalf("symlink: %v", err)
 				}
 			},
 		},
 		{
-			name:     "file is a symlink pointing outside archive dir",
+			name:     "file is an absolute symlink pointing within archive dir",
+			filename: "latest.tar.gz",
+			setup: func(t *testing.T, archiveDir string) {
+				target := fixture.WriteFile(t, archiveDir, archiveFilename, fixture.SmallArchive(t))
+				if err := os.Symlink(target, filepath.Join(archiveDir, "latest.tar.gz")); err != nil {
+					t.Fatalf("symlink: %v", err)
+				}
+			},
+		},
+		{
+			name:     "file is an absolute symlink pointing outside archive dir",
 			filename: archiveFilename,
 			setup: func(t *testing.T, archiveDir string) {
 				outside := fixture.WriteFile(t, t.TempDir(), archiveFilename, fixture.SmallArchive(t))
 				if err := os.Symlink(outside, filepath.Join(archiveDir, archiveFilename)); err != nil {
+					t.Fatalf("symlink: %v", err)
+				}
+			},
+		},
+		{
+			name:     "file is a relative symlink pointing outside archive dir",
+			filename: archiveFilename,
+			setup: func(t *testing.T, archiveDir string) {
+				outside := fixture.WriteFile(t, t.TempDir(), archiveFilename, fixture.SmallArchive(t))
+				target, err := filepath.Rel(archiveDir, outside)
+				if err != nil {
+					t.Fatalf("relative path: %v", err)
+				}
+				if err := os.Symlink(target, filepath.Join(archiveDir, archiveFilename)); err != nil {
 					t.Fatalf("symlink: %v", err)
 				}
 			},
