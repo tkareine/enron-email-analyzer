@@ -8,19 +8,15 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
-	"enron-email-analyzer/internal/api"
 	"enron-email-analyzer/internal/database"
-	"enron-email-analyzer/internal/job"
 )
 
 const (
@@ -109,71 +105,4 @@ func runWithPostgres(m *testing.M) int {
 	defer appPool.Close()
 
 	return m.Run()
-}
-
-// TestEnv is an Analyzer API running in-memory, with an empty database
-// and an empty archive directory.
-type TestEnv struct {
-	Server     *httptest.Server
-	ArchiveDir string
-	Runner     *job.Runner
-	// AdminPool connects as the analyzeradmin user, for test setup and
-	// assertions.
-	AdminPool *pgxpool.Pool
-}
-
-// TestEnvOptions configures a TestEnv. The zero value is valid.
-type TestEnvOptions struct {
-	// MaxNumJobs is ANALYZER_API_MAX_NUM_JOBS; zero means 4.
-	MaxNumJobs int
-}
-
-// NewTestEnv returns a TestEnv, which stops when t finishes. Skips t if
-// testing.Short() is true.
-func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
-	t.Helper()
-	if testing.Short() {
-		t.Skip("integration test")
-	}
-
-	if opts.MaxNumJobs == 0 {
-		opts.MaxNumJobs = 4
-	}
-
-	if _, err := adminPool.Exec(t.Context(), "truncate analysis cascade"); err != nil {
-		t.Fatalf("truncate tables: %v", err)
-	}
-
-	// The application's context outlives the requests of a test.
-	appCtx, cancelApp := context.WithCancel(context.Background())
-	db := database.New(appPool)
-	runner := job.NewRunner(appCtx, job.Config{Database: db, MaxNumJobs: opts.MaxNumJobs})
-	archiveDir := t.TempDir()
-	server := httptest.NewServer(api.NewHandler(api.Config{
-		ArchiveDir: archiveDir,
-		Database:   db,
-		Runner:     runner,
-	}))
-
-	t.Cleanup(func() {
-		server.Close()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := runner.Shutdown(shutdownCtx); err != nil {
-			t.Errorf("job.Runner.Shutdown: %v", err)
-		}
-		cancelApp()
-	})
-
-	return &TestEnv{Server: server, ArchiveDir: archiveDir, Runner: runner, AdminPool: adminPool}
-}
-
-// CountAnalyses returns the number of rows in the analysis table.
-func (env *TestEnv) CountAnalyses(t *testing.T) int {
-	t.Helper()
-	var n int
-	if err := env.AdminPool.QueryRow(t.Context(), "select count(*) from analysis").Scan(&n); err != nil {
-		t.Fatalf("count analyses: %v", err)
-	}
-	return n
 }

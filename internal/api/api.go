@@ -53,8 +53,14 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req startRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "request body must be a JSON object")
+		return
+	}
+	// Decode reads only the next JSON value, so check that nothing follows it.
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "request body must be a single JSON object")
 		return
 	}
 	if req.Filename == nil {

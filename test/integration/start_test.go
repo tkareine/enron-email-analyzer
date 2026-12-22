@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -34,10 +36,10 @@ func TestStartAcceptsArchive(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
-	resp := postStart(t, env, "application/json", filenameBody(t, archiveFilename))
+	resp := requestPostStartWithFilename(t, env, archiveFilename)
 
-	got := requireAccepted(t, resp, archiveFilename)
-	requireAnalysisRow(t, env, got.ID, archiveFilename)
+	got := requireResponseAccepted(t, resp, archiveFilename)
+	requireDatabaseAnalysisRow(t, env, got.ID, archiveFilename)
 	if n := env.CountAnalyses(t); n != 1 {
 		t.Errorf("analyses in database = %d, want 1", n)
 	}
@@ -47,14 +49,14 @@ func TestStartCreatesNewAnalysisForEachRequestOfSameFile(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
-	first := requireAccepted(t, postStart(t, env, "application/json", filenameBody(t, archiveFilename)), archiveFilename)
-	second := requireAccepted(t, postStart(t, env, "application/json", filenameBody(t, archiveFilename)), archiveFilename)
+	first := requireResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
+	second := requireResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
 
 	if first.ID == second.ID {
 		t.Errorf("both requests got analysis id %s, want distinct ids", first.ID)
 	}
-	requireAnalysisRow(t, env, first.ID, archiveFilename)
-	requireAnalysisRow(t, env, second.ID, archiveFilename)
+	requireDatabaseAnalysisRow(t, env, first.ID, archiveFilename)
+	requireDatabaseAnalysisRow(t, env, second.ID, archiveFilename)
 	if n := env.CountAnalyses(t); n != 2 {
 		t.Errorf("analyses in database = %d, want 2", n)
 	}
@@ -68,10 +70,10 @@ func TestStartAcceptsRelativeSymlinkPointingWithinArchiveDir(t *testing.T) {
 		t.Fatalf("symlink: %v", err)
 	}
 
-	resp := postStart(t, env, "application/json", filenameBody(t, link))
+	resp := requestPostStartWithFilename(t, env, link)
 
-	got := requireAccepted(t, resp, link)
-	requireAnalysisRow(t, env, got.ID, link)
+	got := requireResponseAccepted(t, resp, link)
+	requireDatabaseAnalysisRow(t, env, got.ID, link)
 }
 
 func TestStartRejectsBadRequest(t *testing.T) {
@@ -84,6 +86,8 @@ func TestStartRejectsBadRequest(t *testing.T) {
 		{"body is empty", "application/json", ``},
 		{"body is truncated JSON", "application/json", `{"filename": "` + archiveFilename},
 		{"body is a JSON array", "application/json", `["` + archiveFilename + `"]`},
+		{"body has trailing data after the JSON object", "application/json", `{"filename": "` + archiveFilename + `"} trailing`},
+		{"body has two JSON objects", "application/json", `{"filename": "` + archiveFilename + `"}{"filename": "` + archiveFilename + `"}`},
 		{"Content-Type is missing", "", `{"filename": "` + archiveFilename + `"}`},
 		{"Content-Type is not JSON", "text/plain", `{"filename": "` + archiveFilename + `"}`},
 		{"filename is missing", "application/json", `{}`},
@@ -105,10 +109,10 @@ func TestStartRejectsBadRequest(t *testing.T) {
 			// wrong.
 			fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
-			resp := postStart(t, env, tt.contentType, tt.body)
+			resp := requestPostStart(t, env, tt.contentType, tt.body)
 
-			requireError(t, resp, http.StatusBadRequest)
-			requireNoAnalyses(t, env)
+			requireResponseError(t, resp, http.StatusBadRequest)
+			requireDatabaseNoAnalyses(t, env)
 		})
 	}
 }
@@ -131,6 +135,24 @@ func TestStartRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 				if err := os.Mkdir(filepath.Join(archiveDir, archiveFilename), 0o755); err != nil {
 					t.Fatalf("mkdir: %v", err)
 				}
+			},
+		},
+		{
+			name:     "file is a FIFO",
+			filename: archiveFilename,
+			setup: func(t *testing.T, archiveDir string) {
+				path := filepath.Join(archiveDir, archiveFilename)
+				if err := syscall.Mkfifo(path, 0o644); err != nil {
+					t.Fatalf("mkfifo: %v", err)
+				}
+				// If the API wrongly opens the FIFO, it blocks until there's
+				// a writer. Unblock it, so that the server can close. Without
+				// a blocked reader, opening fails, as expected.
+				t.Cleanup(func() {
+					if f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+						_ = f.Close()
+					}
+				})
 			},
 		},
 		{
@@ -183,10 +205,10 @@ func TestStartRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 			env := support.NewTestEnv(t, support.TestEnvOptions{})
 			tt.setup(t, env.ArchiveDir)
 
-			resp := postStart(t, env, "application/json", filenameBody(t, tt.filename))
+			resp := requestPostStartWithFilename(t, env, tt.filename)
 
-			requireError(t, resp, http.StatusNotFound)
-			requireNoAnalyses(t, env)
+			requireResponseError(t, resp, http.StatusNotFound)
+			requireDatabaseNoAnalyses(t, env)
 		})
 	}
 }
@@ -204,6 +226,11 @@ func TestStartRejectsFileNotGzipTarArchive(t *testing.T) {
 		{"file is gzip but not a tar archive", func(t *testing.T) []byte {
 			return fixture.Gzip(t, fixture.Mail("kay.mann@enron.com", "gzip"))
 		}},
+		{"file is gzip but not a tar archive, with content longer than a tar header", func(t *testing.T) []byte {
+			// A tar header is 512 bytes. Longer content can't be rejected
+			// merely for being too short.
+			return fixture.Gzip(t, fixture.Mail("kay.mann@enron.com", strings.Repeat("x", 1024)))
+		}},
 		{"file has a truncated gzip header", func(t *testing.T) []byte {
 			return fixture.SmallArchive(t)[:5]
 		}},
@@ -214,10 +241,10 @@ func TestStartRejectsFileNotGzipTarArchive(t *testing.T) {
 			env := support.NewTestEnv(t, support.TestEnvOptions{})
 			fixture.WriteFile(t, env.ArchiveDir, archiveFilename, tt.content(t))
 
-			resp := postStart(t, env, "application/json", filenameBody(t, archiveFilename))
+			resp := requestPostStartWithFilename(t, env, archiveFilename)
 
-			requireError(t, resp, http.StatusUnprocessableEntity)
-			requireNoAnalyses(t, env)
+			requireResponseError(t, resp, http.StatusUnprocessableEntity)
+			requireDatabaseNoAnalyses(t, env)
 		})
 	}
 }
@@ -232,23 +259,54 @@ func TestStartRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 		t.Fatal("job.Runner.TryReserve: no free slot in an idle runner")
 	}
 
-	resp := postStart(t, env, "application/json", filenameBody(t, archiveFilename))
+	resp := requestPostStartWithFilename(t, env, archiveFilename)
 
-	requireError(t, resp, http.StatusServiceUnavailable)
-	requireNoAnalyses(t, env)
+	requireResponseError(t, resp, http.StatusServiceUnavailable)
+	requireDatabaseNoAnalyses(t, env)
 
 	// Once the slot is free, the same request is accepted.
 	release()
 
-	resp = postStart(t, env, "application/json", filenameBody(t, archiveFilename))
+	resp = requestPostStartWithFilename(t, env, archiveFilename)
 
-	got := requireAccepted(t, resp, archiveFilename)
-	requireAnalysisRow(t, env, got.ID, archiveFilename)
+	got := requireResponseAccepted(t, resp, archiveFilename)
+	requireDatabaseAnalysisRow(t, env, got.ID, archiveFilename)
 }
 
-// postStart sends POST /start. An empty contentType omits the
+func TestStartAcceptsNewAnalysisAfterPreviousJobFinishes(t *testing.T) {
+	env := support.NewTestEnv(t, support.TestEnvOptions{MaxNumJobs: 1})
+	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+
+	first := requireResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
+
+	// The first job runs in the background, so the only job slot may still
+	// be occupied for a while.
+	const timeout = 10 * time.Second
+	deadline := time.Now().Add(timeout)
+	resp := requestPostStartWithFilename(t, env, archiveFilename)
+	for resp.StatusCode == http.StatusServiceUnavailable {
+		if time.Now().After(deadline) {
+			t.Fatalf("status = %d for %s after the first analysis was accepted, want the finished job to free its slot", resp.StatusCode, timeout)
+		}
+		time.Sleep(10 * time.Millisecond)
+		resp = requestPostStartWithFilename(t, env, archiveFilename)
+	}
+
+	second := requireResponseAccepted(t, resp, archiveFilename)
+	requireDatabaseAnalysisRow(t, env, first.ID, archiveFilename)
+	requireDatabaseAnalysisRow(t, env, second.ID, archiveFilename)
+	if n := env.CountAnalyses(t); n != 2 {
+		t.Errorf("analyses in database = %d, want 2", n)
+	}
+}
+
+func requestPostStartWithFilename(t *testing.T, env *support.TestEnv, filename string) *http.Response {
+	return requestPostStart(t, env, "application/json", makeRequestBody(t, filename))
+}
+
+// requestPostStart sends POST /start. An empty contentType omits the
 // Content-Type header.
-func postStart(t *testing.T, env *support.TestEnv, contentType, body string) *http.Response {
+func requestPostStart(t *testing.T, env *support.TestEnv, contentType, body string) *http.Response {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.Server.URL+"/start", strings.NewReader(body))
 	if err != nil {
@@ -265,7 +323,7 @@ func postStart(t *testing.T, env *support.TestEnv, contentType, body string) *ht
 	return resp
 }
 
-func filenameBody(t *testing.T, filename string) string {
+func makeRequestBody(t *testing.T, filename string) string {
 	t.Helper()
 	b, err := json.Marshal(map[string]string{"filename": filename})
 	if err != nil {
@@ -274,15 +332,15 @@ func filenameBody(t *testing.T, filename string) string {
 	return string(b)
 }
 
-// requireAccepted asserts a 202 response for an analysis of filename, and
+// requireResponseAccepted asserts a 202 response for an analysis of filename, and
 // returns its body.
-func requireAccepted(t *testing.T, resp *http.Response, filename string) startResponse {
+func requireResponseAccepted(t *testing.T, resp *http.Response, filename string) startResponse {
 	t.Helper()
-	body := readBody(t, resp)
+	body := readResponseBody(t, resp)
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, http.StatusAccepted, body)
 	}
-	requireJSONContentType(t, resp)
+	requireResponseJSONContentType(t, resp)
 
 	var got startResponse
 	if err := json.Unmarshal(body, &got); err != nil {
@@ -308,15 +366,15 @@ func requireAccepted(t *testing.T, resp *http.Response, filename string) startRe
 	return got
 }
 
-// requireError asserts an error response with status and a body of the
+// requireResponseError asserts an error response with status and a body of the
 // form {"error": "…"}.
-func requireError(t *testing.T, resp *http.Response, status int) {
+func requireResponseError(t *testing.T, resp *http.Response, status int) {
 	t.Helper()
-	body := readBody(t, resp)
+	body := readResponseBody(t, resp)
 	if resp.StatusCode != status {
 		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, status, body)
 	}
-	requireJSONContentType(t, resp)
+	requireResponseJSONContentType(t, resp)
 
 	var got errorResponse
 	if err := json.Unmarshal(body, &got); err != nil {
@@ -327,7 +385,7 @@ func requireError(t *testing.T, resp *http.Response, status int) {
 	}
 }
 
-func requireJSONContentType(t *testing.T, resp *http.Response) {
+func requireResponseJSONContentType(t *testing.T, resp *http.Response) {
 	t.Helper()
 	ct := resp.Header.Get("Content-Type")
 	mediaType, _, err := mime.ParseMediaType(ct)
@@ -336,10 +394,10 @@ func requireJSONContentType(t *testing.T, resp *http.Response) {
 	}
 }
 
-// requireAnalysisRow asserts that the database has the analysis id of
+// requireDatabaseAnalysisRow asserts that the database has the analysis id of
 // filename. The analysis job may have finished already, but it must not
 // have failed.
-func requireAnalysisRow(t *testing.T, env *support.TestEnv, id, filename string) {
+func requireDatabaseAnalysisRow(t *testing.T, env *support.TestEnv, id, filename string) {
 	t.Helper()
 	var gotFilename, gotState string
 	err := env.AdminPool.QueryRow(t.Context(),
@@ -359,15 +417,15 @@ func requireAnalysisRow(t *testing.T, env *support.TestEnv, id, filename string)
 	}
 }
 
-// requireNoAnalyses asserts that a rejected request left no state behind.
-func requireNoAnalyses(t *testing.T, env *support.TestEnv) {
+// requireDatabaseNoAnalyses asserts that a rejected request left no state behind.
+func requireDatabaseNoAnalyses(t *testing.T, env *support.TestEnv) {
 	t.Helper()
 	if n := env.CountAnalyses(t); n != 0 {
 		t.Errorf("analyses in database = %d, want 0", n)
 	}
 }
 
-func readBody(t *testing.T, resp *http.Response) []byte {
+func readResponseBody(t *testing.T, resp *http.Response) []byte {
 	t.Helper()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
