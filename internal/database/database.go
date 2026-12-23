@@ -62,9 +62,9 @@ func (db *Database) InsertAnalysis(ctx context.Context, filename string) (Analys
 	return a, nil
 }
 
-// GetAnalysis returns the analysis of id, or ErrAnalysisNotFound if it
+// FindOneAnalysis returns the analysis of id, or ErrAnalysisNotFound if it
 // doesn't exist.
-func (db *Database) GetAnalysis(ctx context.Context, id string) (Analysis, error) {
+func (db *Database) FindOneAnalysis(ctx context.Context, id string) (Analysis, error) {
 	rows, _ := db.pool.Query(ctx,
 		"select "+analysisColumns+" from analysis where id = $1", id)
 	a, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Analysis])
@@ -72,18 +72,18 @@ func (db *Database) GetAnalysis(ctx context.Context, id string) (Analysis, error
 		return Analysis{}, ErrAnalysisNotFound
 	}
 	if err != nil {
-		return Analysis{}, fmt.Errorf("get analysis: %w", err)
+		return Analysis{}, fmt.Errorf("find one analysis: %w", err)
 	}
 	return a, nil
 }
 
-// ListAnalyses returns at most count analyses, newest first.
-func (db *Database) ListAnalyses(ctx context.Context, count int) ([]Analysis, error) {
+// FindManyAnalyses returns at most count analyses, newest first.
+func (db *Database) FindManyAnalyses(ctx context.Context, count int) ([]Analysis, error) {
 	rows, _ := db.pool.Query(ctx,
 		"select "+analysisColumns+" from analysis order by created_at desc, id limit $1", count)
 	analyses, err := pgx.CollectRows(rows, pgx.RowToStructByName[Analysis])
 	if err != nil {
-		return nil, fmt.Errorf("list analyses: %w", err)
+		return nil, fmt.Errorf("find many analyses: %w", err)
 	}
 	return analyses, nil
 }

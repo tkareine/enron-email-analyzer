@@ -154,10 +154,10 @@ func (h *handler) getStatusEndpoint(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var analysis database.Analysis
-		analysis, err = h.cfg.Database.GetAnalysis(r.Context(), id.String())
+		analysis, err = h.cfg.Database.FindOneAnalysis(r.Context(), id.String())
 		analyses = []database.Analysis{analysis}
 	} else {
-		analyses, err = h.cfg.Database.ListAnalyses(r.Context(), count)
+		analyses, err = h.cfg.Database.FindManyAnalyses(r.Context(), count)
 	}
 	if errors.Is(err, database.ErrAnalysisNotFound) {
 		writeError(w, http.StatusNotFound, "no such analysis")
