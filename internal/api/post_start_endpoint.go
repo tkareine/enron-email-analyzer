@@ -13,18 +13,18 @@ import (
 	"strings"
 )
 
-type startRequest struct {
+type postStartRequest struct {
 	Filename *string `json:"filename"`
 }
 
-type startResponse struct {
+type postStartResponse struct {
 	ID            string `json:"id"`
 	Filename      string `json:"filename"`
 	AnalysisState string `json:"analysis_state"`
 }
 
 func (h *handler) postStartEndpoint(w http.ResponseWriter, r *http.Request) {
-	filename, err := parseStartRequest(r)
+	filename, err := parsePostStartRequest(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -55,21 +55,21 @@ func (h *handler) postStartEndpoint(w http.ResponseWriter, r *http.Request) {
 	h.cfg.JobRunner.StartAnalysis(release, analysis.ID, archive)
 
 	w.Header().Set("Location", "/status?analysis_id="+analysis.ID.String())
-	writeJSON(w, http.StatusAccepted, startResponse{
+	writeJSON(w, http.StatusAccepted, postStartResponse{
 		ID:            analysis.ID.String(),
 		Filename:      analysis.Filename,
 		AnalysisState: analysis.AnalysisState,
 	})
 }
 
-// parseStartRequest returns the filename in the request of POST /start. The
+// parsePostStartRequest returns the filename in the request of POST /start. The
 // message of the returned error is meant for the API client.
-func parseStartRequest(r *http.Request) (string, error) {
+func parsePostStartRequest(r *http.Request) (string, error) {
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		return "", errors.New("Content-Type must be application/json")
 	}
 
-	var req startRequest
+	var req postStartRequest
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(&req); err != nil {
 		return "", errors.New("request body must be a JSON object")

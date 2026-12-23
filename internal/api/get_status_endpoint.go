@@ -18,13 +18,13 @@ const (
 	maxCount     = 100
 )
 
-type statusRequest struct {
+type getStatusRequest struct {
 	// AnalysisID is nil if the request doesn't select a single analysis.
 	AnalysisID *domain.AnalysisID
 	Count      int
 }
 
-type statusResponse struct {
+type getStatusResponse struct {
 	Analyses []statusAnalysis `json:"analyses"`
 }
 
@@ -40,7 +40,7 @@ type statusAnalysis struct {
 }
 
 func (h *handler) getStatusEndpoint(w http.ResponseWriter, r *http.Request) {
-	req, err := parseStatusRequest(r)
+	req, err := parseGetStatusRequest(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -64,34 +64,38 @@ func (h *handler) getStatusEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := statusResponse{Analyses: make([]statusAnalysis, len(analyses))}
-	for i, a := range analyses {
-		resp.Analyses[i] = makeStatusAnalysis(a)
-	}
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, http.StatusOK, makeGetStatusResponse(analyses))
 }
 
-// parseStatusRequest returns the query parameters in the request of GET
+// parseGetStatusRequest returns the query parameters in the request of GET
 // /status. The message of the returned error is meant for the API client.
-func parseStatusRequest(r *http.Request) (statusRequest, error) {
+func parseGetStatusRequest(r *http.Request) (getStatusRequest, error) {
 	// Unlike r.URL.Query, ParseQuery reports malformed parameters.
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return statusRequest{}, errors.New("malformed query string")
+		return getStatusRequest{}, errors.New("malformed query string")
 	}
 	count, err := parseCount(query)
 	if err != nil {
-		return statusRequest{}, err
+		return getStatusRequest{}, err
 	}
-	req := statusRequest{Count: count}
+	req := getStatusRequest{Count: count}
 	if query.Has("analysis_id") {
 		analysisID, err := domain.ParseAnalysisID(query.Get("analysis_id"))
 		if err != nil {
-			return statusRequest{}, errors.New("analysis_id must be a UUID")
+			return getStatusRequest{}, errors.New("analysis_id must be a UUID")
 		}
 		req.AnalysisID = &analysisID
 	}
 	return req, nil
+}
+
+func makeGetStatusResponse(analyses []domain.Analysis) getStatusResponse {
+	resp := getStatusResponse{Analyses: make([]statusAnalysis, len(analyses))}
+	for i, a := range analyses {
+		resp.Analyses[i] = makeStatusAnalysis(a)
+	}
+	return resp
 }
 
 // parseCount returns the count query parameter, or its default value if
