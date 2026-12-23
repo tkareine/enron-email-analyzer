@@ -21,7 +21,7 @@ type Config struct {
 	// ArchiveDir is ANALYZER_API_ARCHIVE_DIR.
 	ArchiveDir string
 	Database   *database.Database
-	Runner     *job.Runner
+	JobRunner  *job.Runner
 }
 
 type handler struct {
@@ -79,7 +79,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	release, ok := h.cfg.Runner.TryReserve()
+	release, ok := h.cfg.JobRunner.TryReserve()
 	if !ok {
 		_ = archive.Close()
 		writeError(w, http.StatusServiceUnavailable, "too many analysis jobs")
@@ -95,7 +95,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.cfg.Runner.Start(release, analysis.ID, archive)
+	h.cfg.JobRunner.StartAnalysis(release, analysis.ID, archive)
 
 	w.Header().Set("Location", "/status?analysis_id="+analysis.ID)
 	writeJSON(w, http.StatusAccepted, startResponse{

@@ -52,12 +52,12 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 	// The application's context outlives the requests of a test.
 	appCtx, cancelApp := context.WithCancel(context.Background())
 	db := database.New(appPool)
-	runner := job.NewRunner(appCtx, job.Config{Database: db, MaxNumJobs: opts.MaxNumJobs})
+	jobRunner := job.NewRunner(appCtx, job.Config{Database: db, MaxNumJobs: opts.MaxNumJobs})
 	archiveDir := t.TempDir()
 	server := httptest.NewServer(api.NewHandler(api.Config{
 		ArchiveDir: archiveDir,
 		Database:   db,
-		Runner:     runner,
+		JobRunner:  jobRunner,
 	}))
 	server.Client().Timeout = clientTimeout
 
@@ -65,13 +65,13 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 		server.Close()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := runner.Shutdown(shutdownCtx); err != nil {
+		if err := jobRunner.Shutdown(shutdownCtx); err != nil {
 			t.Errorf("job.Runner.Shutdown: %v", err)
 		}
 		cancelApp()
 	})
 
-	return &TestEnv{Server: server, ArchiveDir: archiveDir, Runner: runner, AdminPool: adminPool}
+	return &TestEnv{Server: server, ArchiveDir: archiveDir, Runner: jobRunner, AdminPool: adminPool}
 }
 
 // CountAnalyses returns the number of rows in the analysis table.

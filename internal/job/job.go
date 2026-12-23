@@ -12,10 +12,10 @@ import (
 // Runner runs analysis jobs in the background, at most MaxNumJobs at a
 // time.
 type Runner struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	slots  chan struct{}
-	wg     sync.WaitGroup
+	ctx      context.Context
+	cancel   context.CancelFunc
+	jobSlots chan struct{}
+	wg       sync.WaitGroup
 }
 
 // Config configures a Runner.
@@ -29,9 +29,9 @@ type Config struct {
 func NewRunner(ctx context.Context, cfg Config) *Runner {
 	ctx, cancel := context.WithCancel(ctx)
 	return &Runner{
-		ctx:    ctx,
-		cancel: cancel,
-		slots:  make(chan struct{}, cfg.MaxNumJobs),
+		ctx:      ctx,
+		cancel:   cancel,
+		jobSlots: make(chan struct{}, cfg.MaxNumJobs),
 	}
 }
 
@@ -41,17 +41,17 @@ func NewRunner(ctx context.Context, cfg Config) *Runner {
 // once is safe.
 func (r *Runner) TryReserve() (release func(), ok bool) {
 	select {
-	case r.slots <- struct{}{}:
-		return sync.OnceFunc(func() { <-r.slots }), true
+	case r.jobSlots <- struct{}{}:
+		return sync.OnceFunc(func() { <-r.jobSlots }), true
 	default:
 		return nil, false
 	}
 }
 
-// Start runs the analysis job of analysisID in the background, reading
+// StartAnalysis runs the analysis job of analysisID in the background, reading
 // archive, in the slot reserved with TryReserve. The job closes archive
 // and releases the slot when it finishes.
-func (r *Runner) Start(release func(), analysisID string, archive io.ReadCloser) {
+func (r *Runner) StartAnalysis(release func(), analysisID string, archive io.ReadCloser) {
 	r.wg.Go(func() {
 		defer release()
 		defer archive.Close()
