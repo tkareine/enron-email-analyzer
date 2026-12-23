@@ -138,6 +138,8 @@ func isGzipTar(r io.Reader) bool {
 	if err != nil {
 		return false
 	}
+	defer gz.Close()
+
 	_, err = tar.NewReader(gz).Next()
 	return err == nil
 }
