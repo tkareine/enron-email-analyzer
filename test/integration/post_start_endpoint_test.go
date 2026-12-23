@@ -16,8 +16,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"enron-email-analyzer/test/fixture"
-	"enron-email-analyzer/test/support"
+	"github.com/tkareine/enron-email-analyzer/test/fixture"
+	"github.com/tkareine/enron-email-analyzer/test/support"
 )
 
 const archiveFilename = "enron_mail_20150507.tar.gz"

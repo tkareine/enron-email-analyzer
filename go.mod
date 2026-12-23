@@ -1,4 +1,4 @@
-module enron-email-analyzer
+module github.com/tkareine/enron-email-analyzer
 
 go 1.27.5
 

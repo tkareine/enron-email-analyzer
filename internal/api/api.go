@@ -12,8 +12,8 @@ import (
 	"os"
 	"strings"
 
-	"enron-email-analyzer/internal/database"
-	"enron-email-analyzer/internal/job"
+	"github.com/tkareine/enron-email-analyzer/internal/database"
+	"github.com/tkareine/enron-email-analyzer/internal/job"
 )
 
 // Config configures the HTTP handler.

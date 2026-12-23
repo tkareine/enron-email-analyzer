@@ -16,7 +16,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
-	"enron-email-analyzer/internal/database"
+	"github.com/tkareine/enron-email-analyzer/internal/database"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 	"io"
 	"sync"
 
-	"enron-email-analyzer/internal/database"
+	"github.com/tkareine/enron-email-analyzer/internal/database"
 )
 
 // Runner runs analysis jobs in the background, at most MaxNumJobs at a

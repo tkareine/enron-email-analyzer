@@ -2,9 +2,9 @@ package support
 
 import (
 	"context"
-	"enron-email-analyzer/internal/api"
-	"enron-email-analyzer/internal/database"
-	"enron-email-analyzer/internal/job"
+	"github.com/tkareine/enron-email-analyzer/internal/api"
+	"github.com/tkareine/enron-email-analyzer/internal/database"
+	"github.com/tkareine/enron-email-analyzer/internal/job"
 	"net/http/httptest"
 	"testing"
 	"time"

@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"enron-email-analyzer/test/support"
+	"github.com/tkareine/enron-email-analyzer/test/support"
 )
 
 func TestMain(m *testing.M) {
