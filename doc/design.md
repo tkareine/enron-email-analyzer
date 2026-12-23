@@ -55,6 +55,9 @@ Timestamps are in [RFC 3339] format, in the UTC timezone.
 
 Responses with errors have a body of the following form: `{"error": "…"}`.
 
+If an unexpected database client error occurs while handling a request,
+the response is `500`.
+
 ### `POST /start`
 
 Required request body:
@@ -139,10 +142,11 @@ sender. Ingestion has finished successfully when the state is `COMPLETED`.
 
 #### Error handling
 
-| Error situation               | Response |
-| ----------------------------- | -------- |
-| Any malformed input parameter | `400`    |
-| `analysis_id` not found       | `404`    |
+| Error situation                 | Response |
+| ------------------------------- | -------- |
+| Any malformed input parameter   | `400`    |
+| `count` is below 1 or above 100 | `400`    |
+| `analysis_id` not found         | `404`    |
 
 ### `GET /top-senders[?analysis_id={analysis_id}&count={count}]`
 
@@ -167,11 +171,13 @@ Example response:
 
 #### Error handling
 
-| Situation                            | Response                                                 |
-| ------------------------------------ | -------------------------------------------------------- |
-| Any malformed input parameter        | `400`                                                    |
-| `analysis_id` not found              | `404`                                                    |
-| Selected analysis is not `COMPLETED` | `409`, including its state in the `analysis_state` field |
+| Situation                                              | Response                                                 |
+| ------------------------------------------------------ | -------------------------------------------------------- |
+| Any malformed input parameter                          | `400`                                                    |
+| `count` is below 1 or above 100                        | `400`                                                    |
+| `analysis_id` not found                                | `404`                                                    |
+| No `analysis_id` given, and no analysis is `COMPLETED` | `404`                                                    |
+| Selected analysis is not `COMPLETED`                   | `409`, including its state in the `analysis_state` field |
 
 ### Health checks
 
@@ -192,12 +198,9 @@ successful. If database migration is ongoing, return `503`.
   are damaged in the archives, such as `.ward@enron.com`; they are
   counted as they appear.
 
-- **Fatal error:** An error that causes the service to crash. All
-  unexpected database client errors are fatal.
+- **Fatal error:** An error that causes the service to crash.
 
 - **Non-fatal error:** An error that the service can handle gracefully.
-  If encountered in an analysis job, the job marks the analysis as
-  `FAILED`.
 
 ## Domain rules
 
@@ -248,10 +251,14 @@ Non-fatal errors are:
 
 - Archive is detected to be corrupted
 
+- Unexpected database client error: If the job can't mark its analysis as
+  `FAILED`, because the database is unavailable, the sweeper does it
+  later. See the _Stale analysis sweeper background job_ section.
+
 - Stale job detection: The job detects it has become stale by not
   finding its analysis row to update by querying `where id = $1 and
-analysis_state = 'INGESTING'`. See the _Sweeper background job_
-  section.
+analysis_state = 'INGESTING'`. See the _Stale analysis sweeper
+  background job_ section.
 
 ## Database
 
@@ -265,6 +272,8 @@ Analyzer API uses two database users:
 - `analyzerapp` for the database queries of HTTP endpoint handlers
 
 ### Database schema
+
+Showing most relevant database objects:
 
 ```sql
 create type analysis_state as enum ('INGESTING', 'COMPLETED', 'FAILED');
@@ -412,8 +421,8 @@ in this document.
 Unit tests cover edge cases. Avoid using mocks.
 
 Each integration and unit test gets the input data it needs from a
-function that builds the requested input, in-memory. These functions
-reside in the `test/fixture` package.
+function that builds the requested input, in-memory. Functions shared
+among test suites reside in the `test/fixture` package.
 
 ## Known limitations
 
