@@ -400,7 +400,7 @@ func requireResponseJSONContentType(t *testing.T, resp *http.Response) {
 func requireDatabaseAnalysisRow(t *testing.T, env *support.TestEnv, id, filename string) {
 	t.Helper()
 	var gotFilename, gotState string
-	err := env.AdminPool.QueryRow(t.Context(),
+	err := env.DatabaseAdminPool.QueryRow(t.Context(),
 		"select filename, analysis_state::text from analysis where id = $1", id,
 	).Scan(&gotFilename, &gotState)
 	if errors.Is(err, pgx.ErrNoRows) {

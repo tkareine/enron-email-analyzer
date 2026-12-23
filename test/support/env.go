@@ -2,13 +2,14 @@ package support
 
 import (
 	"context"
+	"net/http/httptest"
+	"testing"
+	"time"
+
 	"github.com/tkareine/enron-email-analyzer/internal/api"
 	"github.com/tkareine/enron-email-analyzer/internal/database"
 	"github.com/tkareine/enron-email-analyzer/internal/job"
 	"github.com/tkareine/enron-email-analyzer/test/fixture"
-	"net/http/httptest"
-	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -23,9 +24,9 @@ type TestEnv struct {
 	Server     *httptest.Server
 	ArchiveDir string
 	Runner     *job.Runner
-	// AdminPool connects as the analyzeradmin user, for test setup and
+	// DatabaseAdminPool connects as the analyzeradmin user, for test setup and
 	// assertions.
-	AdminPool *pgxpool.Pool
+	DatabaseAdminPool *pgxpool.Pool
 }
 
 // TestEnvOptions configures a TestEnv. The zero value is valid.
@@ -46,13 +47,13 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 		opts.MaxNumJobs = 4
 	}
 
-	if _, err := adminPool.Exec(t.Context(), "truncate analysis cascade"); err != nil {
+	if _, err := databaseAdminPool.Exec(t.Context(), "truncate analysis cascade"); err != nil {
 		t.Fatalf("truncate tables: %v", err)
 	}
 
 	// The application's context outlives the requests of a test.
 	appCtx, cancelApp := context.WithCancel(context.Background())
-	db := database.New(appPool)
+	db := database.New(databaseAppPool)
 	jobRunner := job.NewRunner(appCtx, job.Config{Database: db, MaxNumJobs: opts.MaxNumJobs})
 	archiveDir := t.TempDir()
 	server := httptest.NewServer(api.NewHandler(api.Config{
@@ -72,14 +73,14 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 		cancelApp()
 	})
 
-	return &TestEnv{Server: server, ArchiveDir: archiveDir, Runner: jobRunner, AdminPool: adminPool}
+	return &TestEnv{Server: server, ArchiveDir: archiveDir, Runner: jobRunner, DatabaseAdminPool: databaseAdminPool}
 }
 
 // CountAnalyses returns the number of rows in the analysis table.
 func (env *TestEnv) CountAnalyses(t *testing.T) int {
 	t.Helper()
 	var n int
-	if err := env.AdminPool.QueryRow(t.Context(), "select count(*) from analysis").Scan(&n); err != nil {
+	if err := env.DatabaseAdminPool.QueryRow(t.Context(), "select count(*) from analysis").Scan(&n); err != nil {
 		t.Fatalf("count analyses: %v", err)
 	}
 	return n
@@ -90,7 +91,7 @@ func (env *TestEnv) CountAnalyses(t *testing.T) int {
 func (env *TestEnv) InsertAnalyses(t *testing.T, analyses ...fixture.Analysis) {
 	t.Helper()
 	for _, a := range analyses {
-		_, err := env.AdminPool.Exec(t.Context(),
+		_, err := env.DatabaseAdminPool.Exec(t.Context(),
 			`insert into analysis
 			   (id, filename, analysis_state, messages_processed, messages_skipped, error, created_at, finished_at)
 			 values ($1, $2, $3, $4, $5, $6, $7, $8)`,

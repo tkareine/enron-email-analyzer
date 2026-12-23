@@ -78,9 +78,9 @@ func (db *Database) FindManyAnalyses(ctx context.Context, count int) ([]domain.A
 }
 
 // Migrate applies the embedded database migrations that aren't applied
-// yet, connecting with adminURL as the analyzeradmin user.
-func Migrate(ctx context.Context, adminURL string) error {
-	conn, err := pgx.Connect(ctx, adminURL)
+// yet, connecting with dbaAdminURL as the analyzeradmin user.
+func Migrate(ctx context.Context, dbAdminURL string) error {
+	conn, err := pgx.Connect(ctx, dbAdminURL)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
