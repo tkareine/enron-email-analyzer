@@ -33,6 +33,7 @@ func NewHandler(cfg Config) http.Handler {
 	h := &handler{cfg: cfg}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /start", h.start)
+	mux.HandleFunc("GET /status", h.status)
 	return mux
 }
 
@@ -103,6 +104,11 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		Filename:      analysis.Filename,
 		AnalysisState: analysis.AnalysisState,
 	})
+}
+
+// status is a stub.
+func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
+	writeError(w, http.StatusNotImplemented, "not implemented")
 }
 
 // isPlainFilename reports whether name names a file directly inside a

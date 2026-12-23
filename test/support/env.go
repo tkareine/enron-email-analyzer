@@ -5,6 +5,7 @@ import (
 	"github.com/tkareine/enron-email-analyzer/internal/api"
 	"github.com/tkareine/enron-email-analyzer/internal/database"
 	"github.com/tkareine/enron-email-analyzer/internal/job"
+	"github.com/tkareine/enron-email-analyzer/test/fixture"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -82,4 +83,21 @@ func (env *TestEnv) CountAnalyses(t *testing.T) int {
 		t.Fatalf("count analyses: %v", err)
 	}
 	return n
+}
+
+// InsertAnalyses inserts analyses into the analysis table, in the given
+// order.
+func (env *TestEnv) InsertAnalyses(t *testing.T, analyses ...fixture.Analysis) {
+	t.Helper()
+	for _, a := range analyses {
+		_, err := env.AdminPool.Exec(t.Context(),
+			`insert into analysis
+			   (id, filename, analysis_state, messages_processed, messages_skipped, error, created_at, finished_at)
+			 values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			a.ID, a.Filename, a.AnalysisState, a.MessagesProcessed, a.MessagesSkipped, a.Error, a.CreatedAt, a.FinishedAt,
+		)
+		if err != nil {
+			t.Fatalf("insert analysis %s: %v", a.ID, err)
+		}
+	}
 }
