@@ -8,10 +8,11 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tkareine/enron-email-analyzer/internal/domain"
 )
 
 //go:embed migrations/*.sql
@@ -30,20 +31,8 @@ func New(pool *pgxpool.Pool) *Database {
 	return &Database{pool: pool}
 }
 
-// Analysis is a row of the analysis table.
-type Analysis struct {
-	ID                string
-	Filename          string
-	AnalysisState     string
-	MessagesProcessed int64
-	MessagesSkipped   int64
-	Error             *string
-	CreatedAt         time.Time
-	FinishedAt        *time.Time
-}
-
-// analysisColumns selects the fields of Analysis.
-const analysisColumns = `id::text, filename, analysis_state::text, messages_processed,
+// analysisColumns selects the fields of domain.Analysis.
+const analysisColumns = `id, filename, analysis_state::text, messages_processed,
 	messages_skipped, error, created_at, finished_at`
 
 // ErrAnalysisNotFound means that no analysis has the requested id.
@@ -51,37 +40,37 @@ var ErrAnalysisNotFound = errors.New("analysis not found")
 
 // InsertAnalysis inserts a new analysis of filename in the INGESTING
 // state.
-func (db *Database) InsertAnalysis(ctx context.Context, filename string) (Analysis, error) {
+func (db *Database) InsertAnalysis(ctx context.Context, filename string) (domain.Analysis, error) {
 	// Query's error is also returned when collecting the rows.
 	rows, _ := db.pool.Query(ctx,
 		"insert into analysis (filename) values ($1) returning "+analysisColumns, filename)
-	a, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Analysis])
+	a, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[domain.Analysis])
 	if err != nil {
-		return Analysis{}, fmt.Errorf("insert analysis: %w", err)
+		return domain.Analysis{}, fmt.Errorf("insert analysis: %w", err)
 	}
 	return a, nil
 }
 
 // FindOneAnalysis returns the analysis of id, or ErrAnalysisNotFound if it
 // doesn't exist.
-func (db *Database) FindOneAnalysis(ctx context.Context, id string) (Analysis, error) {
+func (db *Database) FindOneAnalysis(ctx context.Context, id domain.AnalysisID) (domain.Analysis, error) {
 	rows, _ := db.pool.Query(ctx,
 		"select "+analysisColumns+" from analysis where id = $1", id)
-	a, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Analysis])
+	a, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[domain.Analysis])
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Analysis{}, ErrAnalysisNotFound
+		return domain.Analysis{}, ErrAnalysisNotFound
 	}
 	if err != nil {
-		return Analysis{}, fmt.Errorf("find one analysis: %w", err)
+		return domain.Analysis{}, fmt.Errorf("find one analysis: %w", err)
 	}
 	return a, nil
 }
 
 // FindManyAnalyses returns at most count analyses, newest first.
-func (db *Database) FindManyAnalyses(ctx context.Context, count int) ([]Analysis, error) {
+func (db *Database) FindManyAnalyses(ctx context.Context, count int) ([]domain.Analysis, error) {
 	rows, _ := db.pool.Query(ctx,
 		"select "+analysisColumns+" from analysis order by created_at desc, id limit $1", count)
-	analyses, err := pgx.CollectRows(rows, pgx.RowToStructByName[Analysis])
+	analyses, err := pgx.CollectRows(rows, pgx.RowToStructByName[domain.Analysis])
 	if err != nil {
 		return nil, fmt.Errorf("find many analyses: %w", err)
 	}

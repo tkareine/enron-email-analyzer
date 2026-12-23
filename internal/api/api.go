@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/tkareine/enron-email-analyzer/internal/database"
+	"github.com/tkareine/enron-email-analyzer/internal/domain"
 	"github.com/tkareine/enron-email-analyzer/internal/job"
 )
 
@@ -85,9 +86,9 @@ func (h *handler) postStartEndpoint(w http.ResponseWriter, r *http.Request) {
 
 	h.cfg.JobRunner.StartAnalysis(release, analysis.ID, archive)
 
-	w.Header().Set("Location", "/status?analysis_id="+analysis.ID)
+	w.Header().Set("Location", "/status?analysis_id="+analysis.ID.String())
 	writeJSON(w, http.StatusAccepted, startResponse{
-		ID:            analysis.ID,
+		ID:            analysis.ID.String(),
 		Filename:      analysis.Filename,
 		AnalysisState: analysis.AnalysisState,
 	})
@@ -125,7 +126,7 @@ const (
 
 type statusRequest struct {
 	// AnalysisID is nil if the request doesn't select a single analysis.
-	AnalysisID *string
+	AnalysisID *domain.AnalysisID
 	Count      int
 }
 
@@ -151,11 +152,11 @@ func (h *handler) getStatusEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var analyses []database.Analysis
+	var analyses []domain.Analysis
 	if req.AnalysisID != nil {
-		var analysis database.Analysis
+		var analysis domain.Analysis
 		analysis, err = h.cfg.Database.FindOneAnalysis(r.Context(), *req.AnalysisID)
-		analyses = []database.Analysis{analysis}
+		analyses = []domain.Analysis{analysis}
 	} else {
 		analyses, err = h.cfg.Database.FindManyAnalyses(r.Context(), req.Count)
 	}
@@ -194,7 +195,7 @@ func parseStatusRequest(r *http.Request) (statusRequest, error) {
 		if err != nil {
 			return statusRequest{}, errors.New("analysis_id must be a UUID")
 		}
-		analysisID := id.String()
+		analysisID := domain.AnalysisID(id)
 		req.AnalysisID = &analysisID
 	}
 	return req, nil
@@ -215,9 +216,9 @@ func parseCount(query url.Values) (int, error) {
 
 // makeStatusAnalysis returns the representation of a in the response of
 // GET /status, with timestamps in the UTC timezone.
-func makeStatusAnalysis(a database.Analysis) statusAnalysis {
+func makeStatusAnalysis(a domain.Analysis) statusAnalysis {
 	s := statusAnalysis{
-		ID:                a.ID,
+		ID:                a.ID.String(),
 		Filename:          a.Filename,
 		AnalysisState:     a.AnalysisState,
 		MessagesProcessed: a.MessagesProcessed,

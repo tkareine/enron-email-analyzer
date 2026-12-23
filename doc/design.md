@@ -374,6 +374,7 @@ Because every `Message-ID` is unique, it can't be used to detect duplicates.
 | `cmd/analyzer-api`  | Config, wiring, graceful shutdown                             |
 | `internal/api`      | HTTP handlers and JSON                                        |
 | `internal/database` | Postgres queries (`pgx`) and embedded migrations              |
+| `internal/domain`   | Domain types used between internal packages                   |
 | `internal/ingest`   | `io.Reader` in, sender counts out                             |
 | `internal/job`      | Run lifecycle: progress, completion, failure, stale-run sweep |
 

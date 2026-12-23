@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/tkareine/enron-email-analyzer/internal/database"
+	"github.com/tkareine/enron-email-analyzer/internal/domain"
 )
 
 // Runner runs analysis jobs in the background, at most MaxNumJobs at a
@@ -51,7 +52,7 @@ func (r *Runner) TryReserve() (release func(), ok bool) {
 // StartAnalysis runs the analysis job of analysisID in the background, reading
 // archive, in the slot reserved with TryReserve. The job closes archive
 // and releases the slot when it finishes.
-func (r *Runner) StartAnalysis(release func(), analysisID string, archive io.ReadCloser) {
+func (r *Runner) StartAnalysis(release func(), analysisID domain.AnalysisID, archive io.ReadCloser) {
 	r.wg.Go(func() {
 		defer release()
 		defer archive.Close()
