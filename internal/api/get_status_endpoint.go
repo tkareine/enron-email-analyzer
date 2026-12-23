@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strconv"
 	"time"
-	"uuid"
 
 	"github.com/tkareine/enron-email-analyzer/internal/database"
 	"github.com/tkareine/enron-email-analyzer/internal/domain"
@@ -86,11 +85,10 @@ func parseStatusRequest(r *http.Request) (statusRequest, error) {
 	}
 	req := statusRequest{Count: count}
 	if query.Has("analysis_id") {
-		id, err := uuid.Parse(query.Get("analysis_id"))
+		analysisID, err := domain.ParseAnalysisID(query.Get("analysis_id"))
 		if err != nil {
 			return statusRequest{}, errors.New("analysis_id must be a UUID")
 		}
-		analysisID := domain.AnalysisID(id)
 		req.AnalysisID = &analysisID
 	}
 	return req, nil
