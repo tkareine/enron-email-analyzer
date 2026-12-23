@@ -32,7 +32,7 @@ type errorResponse struct {
 	Error *string `json:"error"`
 }
 
-func TestStartAcceptsArchive(t *testing.T) {
+func TestPostStartEndpointAcceptsArchive(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
@@ -45,7 +45,7 @@ func TestStartAcceptsArchive(t *testing.T) {
 	}
 }
 
-func TestStartCreatesNewAnalysisForEachRequestOfSameFile(t *testing.T) {
+func TestPostStartEndpointCreatesNewAnalysisForEachRequestOfSameFile(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
@@ -62,7 +62,7 @@ func TestStartCreatesNewAnalysisForEachRequestOfSameFile(t *testing.T) {
 	}
 }
 
-func TestStartAcceptsRelativeSymlinkPointingWithinArchiveDir(t *testing.T) {
+func TestPostStartEndpointAcceptsRelativeSymlinkPointingWithinArchiveDir(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 	const link = "latest.tar.gz"
@@ -76,7 +76,7 @@ func TestStartAcceptsRelativeSymlinkPointingWithinArchiveDir(t *testing.T) {
 	requireDatabaseAnalysisRow(t, env, got.ID, link)
 }
 
-func TestStartRejectsBadRequest(t *testing.T) {
+func TestPostStartEndpointRejectsBadRequest(t *testing.T) {
 	tests := []struct {
 		name        string
 		contentType string
@@ -117,7 +117,7 @@ func TestStartRejectsBadRequest(t *testing.T) {
 	}
 }
 
-func TestStartRejectsFilenameNotMatchingRegularFile(t *testing.T) {
+func TestPostStartEndpointRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 	tests := []struct {
 		name     string
 		filename string
@@ -213,7 +213,7 @@ func TestStartRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 	}
 }
 
-func TestStartRejectsFileNotGzipTarArchive(t *testing.T) {
+func TestPostStartEndpointRejectsFileNotGzipTarArchive(t *testing.T) {
 	tests := []struct {
 		name    string
 		content func(t *testing.T) []byte
@@ -249,7 +249,7 @@ func TestStartRejectsFileNotGzipTarArchive(t *testing.T) {
 	}
 }
 
-func TestStartRejectsWhenMaxNumJobsIsReached(t *testing.T) {
+func TestPostStartEndpointRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{MaxNumJobs: 1})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
@@ -273,7 +273,7 @@ func TestStartRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 	requireDatabaseAnalysisRow(t, env, got.ID, archiveFilename)
 }
 
-func TestStartAcceptsNewAnalysisAfterPreviousJobFinishes(t *testing.T) {
+func TestPostStartEndpointAcceptsNewAnalysisAfterPreviousJobFinishes(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{MaxNumJobs: 1})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
