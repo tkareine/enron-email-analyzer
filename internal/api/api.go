@@ -32,8 +32,8 @@ type handler struct {
 func NewHandler(cfg Config) http.Handler {
 	h := &handler{cfg: cfg}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /start", h.start)
-	mux.HandleFunc("GET /status", h.status)
+	mux.HandleFunc("POST /start", h.postStartEndpoint)
+	mux.HandleFunc("GET /status", h.getStatusEndpoint)
 	return mux
 }
 
@@ -47,7 +47,7 @@ type startResponse struct {
 	AnalysisState string `json:"analysis_state"`
 }
 
-func (h *handler) start(w http.ResponseWriter, r *http.Request) {
+func (h *handler) postStartEndpoint(w http.ResponseWriter, r *http.Request) {
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		writeError(w, http.StatusBadRequest, "Content-Type must be application/json")
 		return
@@ -106,8 +106,8 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// status is a stub.
-func (h *handler) status(w http.ResponseWriter, _ *http.Request) {
+// getStatusEndpoint is a stub.
+func (h *handler) getStatusEndpoint(w http.ResponseWriter, _ *http.Request) {
 	writeError(w, http.StatusNotImplemented, "not implemented")
 }
 
@@ -120,7 +120,7 @@ func isPlainFilename(name string) bool {
 
 // openArchive opens filename inside the archive directory and checks that
 // it's a gzip tar archive. On success, it returns the file positioned at
-// its start. Otherwise, it returns a nil file, and the response status and
+// its postStartEndpoint. Otherwise, it returns a nil file, and the response getStatusEndpoint and
 // error message.
 func (h *handler) openArchive(filename string) (*os.File, int, string) {
 	root, err := os.OpenRoot(h.cfg.ArchiveDir)
