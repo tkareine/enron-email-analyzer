@@ -16,8 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/tkareine/enron-email-analyzer/internal/database"
 	"github.com/tkareine/enron-email-analyzer/internal/domain"

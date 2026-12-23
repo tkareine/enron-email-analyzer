@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tkareine/enron-email-analyzer/test/fixture"
@@ -351,8 +351,8 @@ func requireResponseAccepted(t *testing.T, resp *http.Response, filename string)
 	if err != nil {
 		t.Fatalf("id = %q, want a UUID: %v", got.ID, err)
 	}
-	if id.Version() != 4 {
-		t.Errorf("id = %q, version %d, want UUIDv4", got.ID, id.Version())
+	if version := id[6] >> 4; version != 4 {
+		t.Errorf("id = %q, version %d, want UUIDv4", got.ID, version)
 	}
 	if got.Filename != filename {
 		t.Errorf("filename = %q, want %q", got.Filename, filename)

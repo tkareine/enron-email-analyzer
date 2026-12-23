@@ -3,8 +3,7 @@ package fixture
 import (
 	"fmt"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // Analysis is a row of the analysis table.
@@ -22,7 +21,7 @@ type Analysis struct {
 // IngestingAnalysis returns an analysis in progress, created at createdAt.
 func IngestingAnalysis(createdAt time.Time) Analysis {
 	return Analysis{
-		ID:                uuid.NewString(),
+		ID:                uuid.New().String(),
 		Filename:          "ingesting.tar.gz",
 		AnalysisState:     "INGESTING",
 		MessagesProcessed: 214000,
@@ -36,7 +35,7 @@ func IngestingAnalysis(createdAt time.Time) Analysis {
 func CompletedAnalysis(createdAt time.Time) Analysis {
 	finishedAt := createdAt.Add(42 * time.Second)
 	return Analysis{
-		ID:                uuid.NewString(),
+		ID:                uuid.New().String(),
 		Filename:          "completed.tar.gz",
 		AnalysisState:     "COMPLETED",
 		MessagesProcessed: 517401,
@@ -52,7 +51,7 @@ func FailedAnalysis(createdAt time.Time) Analysis {
 	finishedAt := createdAt.Add(7 * time.Second)
 	message := "archive is corrupted"
 	return Analysis{
-		ID:                uuid.NewString(),
+		ID:                uuid.New().String(),
 		Filename:          "failed.tar.gz",
 		AnalysisState:     "FAILED",
 		MessagesProcessed: 1024,
