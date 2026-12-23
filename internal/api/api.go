@@ -55,29 +55,9 @@ type startResponse struct {
 }
 
 func (h *handler) postStartEndpoint(w http.ResponseWriter, r *http.Request) {
-	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		writeError(w, http.StatusBadRequest, "Content-Type must be application/json")
-		return
-	}
-
-	var req startRequest
-	dec := json.NewDecoder(r.Body)
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "request body must be a JSON object")
-		return
-	}
-	// Decode reads only the next JSON value, so check that nothing follows it.
-	if err := dec.Decode(&struct{}{}); err != io.EOF {
-		writeError(w, http.StatusBadRequest, "request body must be a single JSON object")
-		return
-	}
-	if req.Filename == nil {
-		writeError(w, http.StatusBadRequest, "filename is required")
-		return
-	}
-	filename := *req.Filename
-	if !isPlainFilename(filename) {
-		writeError(w, http.StatusBadRequest, "filename must be a plain filename")
+	filename, err := parseStartRequest(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -113,10 +93,41 @@ func (h *handler) postStartEndpoint(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// parseStartRequest returns the filename in the request of POST /start. The
+// message of the returned error is meant for the API client.
+func parseStartRequest(r *http.Request) (string, error) {
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		return "", errors.New("Content-Type must be application/json")
+	}
+
+	var req startRequest
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&req); err != nil {
+		return "", errors.New("request body must be a JSON object")
+	}
+	// Decode reads only the next JSON value, so check that nothing follows it.
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return "", errors.New("request body must be a single JSON object")
+	}
+	if req.Filename == nil {
+		return "", errors.New("filename is required")
+	}
+	if !isPlainFilename(*req.Filename) {
+		return "", errors.New("filename must be a plain filename")
+	}
+	return *req.Filename, nil
+}
+
 const (
 	defaultCount = 10
 	maxCount     = 100
 )
+
+type statusRequest struct {
+	// AnalysisID is nil if the request doesn't select a single analysis.
+	AnalysisID *string
+	Count      int
+}
 
 type statusResponse struct {
 	Analyses []statusAnalysis `json:"analyses"`
@@ -134,30 +145,19 @@ type statusAnalysis struct {
 }
 
 func (h *handler) getStatusEndpoint(w http.ResponseWriter, r *http.Request) {
-	// Unlike r.URL.Query, ParseQuery reports malformed parameters.
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "malformed query string")
-		return
-	}
-	count, err := parseCount(query)
+	req, err := parseStatusRequest(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	var analyses []database.Analysis
-	if query.Has("analysis_id") {
-		id, parseErr := uuid.Parse(query.Get("analysis_id"))
-		if parseErr != nil {
-			writeError(w, http.StatusBadRequest, "analysis_id must be a UUID")
-			return
-		}
+	if req.AnalysisID != nil {
 		var analysis database.Analysis
-		analysis, err = h.cfg.Database.FindOneAnalysis(r.Context(), id.String())
+		analysis, err = h.cfg.Database.FindOneAnalysis(r.Context(), *req.AnalysisID)
 		analyses = []database.Analysis{analysis}
 	} else {
-		analyses, err = h.cfg.Database.FindManyAnalyses(r.Context(), count)
+		analyses, err = h.cfg.Database.FindManyAnalyses(r.Context(), req.Count)
 	}
 	if errors.Is(err, database.ErrAnalysisNotFound) {
 		writeError(w, http.StatusNotFound, "no such analysis")
@@ -174,6 +174,30 @@ func (h *handler) getStatusEndpoint(w http.ResponseWriter, r *http.Request) {
 		resp.Analyses[i] = makeStatusAnalysis(a)
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// parseStatusRequest returns the query parameters in the request of GET
+// /status. The message of the returned error is meant for the API client.
+func parseStatusRequest(r *http.Request) (statusRequest, error) {
+	// Unlike r.URL.Query, ParseQuery reports malformed parameters.
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return statusRequest{}, errors.New("malformed query string")
+	}
+	count, err := parseCount(query)
+	if err != nil {
+		return statusRequest{}, err
+	}
+	req := statusRequest{Count: count}
+	if query.Has("analysis_id") {
+		id, err := uuid.Parse(query.Get("analysis_id"))
+		if err != nil {
+			return statusRequest{}, errors.New("analysis_id must be a UUID")
+		}
+		analysisID := id.String()
+		req.AnalysisID = &analysisID
+	}
+	return req, nil
 }
 
 // parseCount returns the count query parameter, or its default value if
