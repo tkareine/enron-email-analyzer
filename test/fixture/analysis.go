@@ -72,3 +72,25 @@ func CompletedAnalyses(n int, createdAt time.Time) []Analysis {
 	}
 	return analyses
 }
+
+// AnalysisSender is a row of the analysis_sender table, without the id of
+// its analysis.
+type AnalysisSender struct {
+	Sender       string
+	MessageCount int64
+}
+
+// AnalysisSenders returns n senders having distinct message counts from n
+// down to 1, top sender first. The alphabetical order of the senders is the
+// opposite, so that ordering by sender differs from ordering by count.
+func AnalysisSenders(n int) []AnalysisSender {
+	senders := make([]AnalysisSender, n)
+	for i := range senders {
+		count := n - i
+		senders[i] = AnalysisSender{
+			Sender:       fmt.Sprintf("sender-%03d@enron.com", count),
+			MessageCount: int64(count),
+		}
+	}
+	return senders
+}

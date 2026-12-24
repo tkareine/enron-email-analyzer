@@ -102,3 +102,18 @@ func (env *TestEnv) InsertAnalyses(t *testing.T, analyses ...fixture.Analysis) {
 		}
 	}
 }
+
+// InsertAnalysisSenders inserts senders of the analysis analysisID into the
+// analysis_sender table, in the given order.
+func (env *TestEnv) InsertAnalysisSenders(t *testing.T, analysisID string, senders ...fixture.AnalysisSender) {
+	t.Helper()
+	for _, s := range senders {
+		_, err := env.DatabaseAdminPool.Exec(t.Context(),
+			"insert into analysis_sender (analysis_id, sender, message_count) values ($1, $2, $3)",
+			analysisID, s.Sender, s.MessageCount,
+		)
+		if err != nil {
+			t.Fatalf("insert sender %s of analysis %s: %v", s.Sender, analysisID, err)
+		}
+	}
+}
