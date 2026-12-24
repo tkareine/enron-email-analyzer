@@ -129,9 +129,9 @@ func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 	startResp := requestPostStartWithFilename(t, env, archiveFilename)
-	started := requireResponseAccepted(t, startResp, archiveFilename)
+	started := support.RequirePostStartResponseAccepted(t, startResp, archiveFilename)
 
-	resp := requestGet(t, env, startResp.Header.Get("Location"))
+	resp := support.RequestGet(t, env, startResp.Header.Get("Location"))
 
 	got := requireResponseStatusOK(t, resp)
 	if len(got.Analyses) != 1 {
@@ -179,7 +179,7 @@ func TestGetStatusEndpointRejectsMalformedParameter(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			resp := requestGetStatus(t, env, tt.query)
 
-			requireResponseError(t, resp, http.StatusBadRequest)
+			support.RequireResponseError(t, resp, http.StatusBadRequest)
 		})
 	}
 }
@@ -191,34 +191,20 @@ func TestGetStatusEndpointRejectsUnknownAnalysisID(t *testing.T) {
 
 	resp := requestGetStatus(t, env, "?analysis_id="+unknownAnalysisID)
 
-	requireResponseError(t, resp, http.StatusNotFound)
+	support.RequireResponseError(t, resp, http.StatusNotFound)
 }
 
 // requestGetStatus sends GET /status. A non-empty query starts with "?".
 func requestGetStatus(t *testing.T, env *support.TestEnv, query string) *http.Response {
 	t.Helper()
-	return requestGet(t, env, "/status"+query)
-}
-
-func requestGet(t *testing.T, env *support.TestEnv, pathAndQuery string) *http.Response {
-	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, env.Server.URL+pathAndQuery, nil)
-	if err != nil {
-		t.Fatalf("new request: %v", err)
-	}
-	resp, err := env.Server.Client().Do(req)
-	if err != nil {
-		t.Fatalf("GET %s: %v", pathAndQuery, err)
-	}
-	t.Cleanup(func() { _ = resp.Body.Close() })
-	return resp
+	return support.RequestGet(t, env, "/status"+query)
 }
 
 // requireResponseStatusOK asserts a 200 response, and returns its body.
 func requireResponseStatusOK(t *testing.T, resp *http.Response) statusResponse {
 	t.Helper()
 	var got statusResponse
-	decodeResponseOK(t, resp, &got)
+	support.DecodeResponseOK(t, resp, &got)
 	return got
 }
 
@@ -229,7 +215,7 @@ func requireResponseStatusOK(t *testing.T, resp *http.Response) statusResponse {
 func requireResponseStatusAnalyses(t *testing.T, resp *http.Response, want ...fixture.Analysis) {
 	t.Helper()
 	var got any
-	decodeResponseOK(t, resp, &got)
+	support.DecodeResponseOK(t, resp, &got)
 
 	wantBody := statusResponse{Analyses: []statusAnalysis{}}
 	for _, a := range want {
@@ -246,18 +232,6 @@ func requireResponseStatusAnalyses(t *testing.T, resp *http.Response, want ...fi
 
 	if !reflect.DeepEqual(got, wantValue) {
 		t.Errorf("body = %v\nwant %v", got, wantValue)
-	}
-}
-
-func decodeResponseOK(t *testing.T, resp *http.Response, dst any) {
-	t.Helper()
-	body := readResponseBody(t, resp)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, http.StatusOK, body)
-	}
-	requireResponseJSONContentType(t, resp)
-	if err := json.Unmarshal(body, dst); err != nil {
-		t.Fatalf("decode body %s: %v", body, err)
 	}
 }
 

@@ -238,7 +238,7 @@ func TestGetTopSendersEndpointRejectsMalformedParameter(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			resp := requestGetTopSenders(t, env, tt.query)
 
-			requireResponseError(t, resp, http.StatusBadRequest)
+			support.RequireResponseError(t, resp, http.StatusBadRequest)
 		})
 	}
 }
@@ -252,7 +252,7 @@ func TestGetTopSendersEndpointRejectsUnknownAnalysisID(t *testing.T) {
 
 	resp := requestGetTopSenders(t, env, "?analysis_id="+unknownAnalysisID)
 
-	requireResponseError(t, resp, http.StatusNotFound)
+	support.RequireResponseError(t, resp, http.StatusNotFound)
 }
 
 func TestGetTopSendersEndpointRejectsWithoutCompletedAnalysis(t *testing.T) {
@@ -274,7 +274,7 @@ func TestGetTopSendersEndpointRejectsWithoutCompletedAnalysis(t *testing.T) {
 
 			resp := requestGetTopSenders(t, env, "")
 
-			requireResponseError(t, resp, http.StatusNotFound)
+			support.RequireResponseError(t, resp, http.StatusNotFound)
 		})
 	}
 }
@@ -301,7 +301,7 @@ func TestGetTopSendersEndpointRejectsGivenAnalysisNotCompleted(t *testing.T) {
 // "?".
 func requestGetTopSenders(t *testing.T, env *support.TestEnv, query string) *http.Response {
 	t.Helper()
-	return requestGet(t, env, "/top-senders"+query)
+	return support.RequestGet(t, env, "/top-senders"+query)
 }
 
 // senderOfAnalysis returns a sender unique to a, so that a response with
@@ -316,7 +316,7 @@ func senderOfAnalysis(a fixture.Analysis) fixture.AnalysisSender {
 func requireResponseTopSenders(t *testing.T, resp *http.Response, analysis fixture.Analysis, want ...fixture.AnalysisSender) {
 	t.Helper()
 	var got any
-	decodeResponseOK(t, resp, &got)
+	support.DecodeResponseOK(t, resp, &got)
 
 	wantBody := topSendersResponse{
 		AnalysisID: analysis.ID,
@@ -344,11 +344,11 @@ func requireResponseTopSenders(t *testing.T, resp *http.Response, analysis fixtu
 // message and the state of the analysis.
 func requireResponseAnalysisNotCompleted(t *testing.T, resp *http.Response, state string) {
 	t.Helper()
-	body := readResponseBody(t, resp)
+	body := support.ReadResponseBody(t, resp)
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, http.StatusConflict, body)
 	}
-	requireResponseJSONContentType(t, resp)
+	support.RequireResponseJSONContentType(t, resp)
 
 	var got analysisNotCompletedResponse
 	if err := json.Unmarshal(body, &got); err != nil {

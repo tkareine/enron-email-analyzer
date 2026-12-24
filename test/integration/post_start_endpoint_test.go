@@ -3,8 +3,6 @@ package integration
 import (
 	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,7 +10,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -22,23 +19,13 @@ import (
 
 const archiveFilename = "enron_mail_20150507.tar.gz"
 
-type startResponse struct {
-	ID            string `json:"id"`
-	Filename      string `json:"filename"`
-	AnalysisState string `json:"analysis_state"`
-}
-
-type errorResponse struct {
-	Error *string `json:"error"`
-}
-
 func TestPostStartEndpointAcceptsArchive(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
 	resp := requestPostStartWithFilename(t, env, archiveFilename)
 
-	got := requireResponseAccepted(t, resp, archiveFilename)
+	got := support.RequirePostStartResponseAccepted(t, resp, archiveFilename)
 	requireDatabaseAnalysisRow(t, env, got.ID, archiveFilename)
 	if n := env.CountAnalyses(t); n != 1 {
 		t.Errorf("analyses in database = %d, want 1", n)
@@ -49,8 +36,8 @@ func TestPostStartEndpointCreatesNewAnalysisForEachRequestOfSameFile(t *testing.
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
-	first := requireResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
-	second := requireResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
+	first := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
+	second := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
 
 	if first.ID == second.ID {
 		t.Errorf("both requests got analysis id %s, want distinct ids", first.ID)
@@ -72,7 +59,7 @@ func TestPostStartEndpointAcceptsRelativeSymlinkPointingWithinArchiveDir(t *test
 
 	resp := requestPostStartWithFilename(t, env, link)
 
-	got := requireResponseAccepted(t, resp, link)
+	got := support.RequirePostStartResponseAccepted(t, resp, link)
 	requireDatabaseAnalysisRow(t, env, got.ID, link)
 }
 
@@ -111,7 +98,7 @@ func TestPostStartEndpointRejectsBadRequest(t *testing.T) {
 
 			resp := requestPostStart(t, env, tt.contentType, tt.body)
 
-			requireResponseError(t, resp, http.StatusBadRequest)
+			support.RequireResponseError(t, resp, http.StatusBadRequest)
 			requireDatabaseNoAnalyses(t, env)
 		})
 	}
@@ -207,7 +194,7 @@ func TestPostStartEndpointRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 
 			resp := requestPostStartWithFilename(t, env, tt.filename)
 
-			requireResponseError(t, resp, http.StatusNotFound)
+			support.RequireResponseError(t, resp, http.StatusNotFound)
 			requireDatabaseNoAnalyses(t, env)
 		})
 	}
@@ -243,7 +230,7 @@ func TestPostStartEndpointRejectsFileNotGzipTarArchive(t *testing.T) {
 
 			resp := requestPostStartWithFilename(t, env, archiveFilename)
 
-			requireResponseError(t, resp, http.StatusUnprocessableEntity)
+			support.RequireResponseError(t, resp, http.StatusUnprocessableEntity)
 			requireDatabaseNoAnalyses(t, env)
 		})
 	}
@@ -261,7 +248,7 @@ func TestPostStartEndpointRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 
 	resp := requestPostStartWithFilename(t, env, archiveFilename)
 
-	requireResponseError(t, resp, http.StatusServiceUnavailable)
+	support.RequireResponseError(t, resp, http.StatusServiceUnavailable)
 	requireDatabaseNoAnalyses(t, env)
 
 	// Once the slot is free, the same request is accepted.
@@ -269,7 +256,7 @@ func TestPostStartEndpointRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 
 	resp = requestPostStartWithFilename(t, env, archiveFilename)
 
-	got := requireResponseAccepted(t, resp, archiveFilename)
+	got := support.RequirePostStartResponseAccepted(t, resp, archiveFilename)
 	requireDatabaseAnalysisRow(t, env, got.ID, archiveFilename)
 }
 
@@ -277,7 +264,7 @@ func TestPostStartEndpointAcceptsNewAnalysisAfterPreviousJobFinishes(t *testing.
 	env := support.NewTestEnv(t, support.TestEnvOptions{MaxNumJobs: 1})
 	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
 
-	first := requireResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
+	first := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
 
 	// The first job runs in the background, so the only job slot may still
 	// be occupied for a while.
@@ -292,7 +279,7 @@ func TestPostStartEndpointAcceptsNewAnalysisAfterPreviousJobFinishes(t *testing.
 		resp = requestPostStartWithFilename(t, env, archiveFilename)
 	}
 
-	second := requireResponseAccepted(t, resp, archiveFilename)
+	second := support.RequirePostStartResponseAccepted(t, resp, archiveFilename)
 	requireDatabaseAnalysisRow(t, env, first.ID, archiveFilename)
 	requireDatabaseAnalysisRow(t, env, second.ID, archiveFilename)
 	if n := env.CountAnalyses(t); n != 2 {
@@ -332,68 +319,6 @@ func makeRequestBody(t *testing.T, filename string) string {
 	return string(b)
 }
 
-// requireResponseAccepted asserts a 202 response for an analysis of filename, and
-// returns its body.
-func requireResponseAccepted(t *testing.T, resp *http.Response, filename string) startResponse {
-	t.Helper()
-	body := readResponseBody(t, resp)
-	if resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, http.StatusAccepted, body)
-	}
-	requireResponseJSONContentType(t, resp)
-
-	var got startResponse
-	if err := json.Unmarshal(body, &got); err != nil {
-		t.Fatalf("decode body %s: %v", body, err)
-	}
-
-	id, err := uuid.Parse(got.ID)
-	if err != nil {
-		t.Fatalf("id = %q, want a UUID: %v", got.ID, err)
-	}
-	if version := id[6] >> 4; version != 4 {
-		t.Errorf("id = %q, version %d, want UUIDv4", got.ID, version)
-	}
-	if got.Filename != filename {
-		t.Errorf("filename = %q, want %q", got.Filename, filename)
-	}
-	if got.AnalysisState != "INGESTING" {
-		t.Errorf("analysis_state = %q, want INGESTING", got.AnalysisState)
-	}
-	if loc, want := resp.Header.Get("Location"), "/status?analysis_id="+got.ID; loc != want {
-		t.Errorf("Location = %q, want %q", loc, want)
-	}
-	return got
-}
-
-// requireResponseError asserts an error response with status and a body of the
-// form {"error": "…"}.
-func requireResponseError(t *testing.T, resp *http.Response, status int) {
-	t.Helper()
-	body := readResponseBody(t, resp)
-	if resp.StatusCode != status {
-		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, status, body)
-	}
-	requireResponseJSONContentType(t, resp)
-
-	var got errorResponse
-	if err := json.Unmarshal(body, &got); err != nil {
-		t.Fatalf("decode body %s: %v", body, err)
-	}
-	if got.Error == nil || *got.Error == "" {
-		t.Errorf("body = %s, want a non-empty error field", body)
-	}
-}
-
-func requireResponseJSONContentType(t *testing.T, resp *http.Response) {
-	t.Helper()
-	ct := resp.Header.Get("Content-Type")
-	mediaType, _, err := mime.ParseMediaType(ct)
-	if err != nil || mediaType != "application/json" {
-		t.Errorf("Content-Type = %q, want application/json", ct)
-	}
-}
-
 // requireDatabaseAnalysisRow asserts that the database has the analysis id of
 // filename. The analysis job may have finished already, but it must not
 // have failed.
@@ -423,13 +348,4 @@ func requireDatabaseNoAnalyses(t *testing.T, env *support.TestEnv) {
 	if n := env.CountAnalyses(t); n != 0 {
 		t.Errorf("analyses in database = %d, want 0", n)
 	}
-}
-
-func readResponseBody(t *testing.T, resp *http.Response) []byte {
-	t.Helper()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("read body: %v", err)
-	}
-	return body
 }
