@@ -7,14 +7,11 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/tkareine/enron-email-analyzer/test/fixture"
 	"github.com/tkareine/enron-email-analyzer/test/support"
 )
-
-const unknownAnalysisID = "57216234-f2c0-4f3d-bc29-df82efe68ade"
-
-var analysisCreatedAt = time.Date(2026, 12, 19, 16, 49, 9, 0, time.UTC)
 
 type statusResponse struct {
 	Analyses []statusAnalysis `json:"analyses"`
@@ -41,9 +38,9 @@ func TestGetStatusEndpointReturnsEmptyListWithoutAnalyses(t *testing.T) {
 
 func TestGetStatusEndpointReturnsAnalysesInEachState(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
-	completed := fixture.CompletedAnalysis(analysisCreatedAt)
-	failed := fixture.FailedAnalysis(analysisCreatedAt.Add(time.Minute))
-	ingesting := fixture.IngestingAnalysis(analysisCreatedAt.Add(2 * time.Minute))
+	completed := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
+	failed := fixture.FailedAnalysis(fixture.AnalysisCreatedAt.Add(time.Minute))
+	ingesting := fixture.IngestingAnalysis(fixture.AnalysisCreatedAt.Add(2 * time.Minute))
 	env.InsertAnalyses(t, completed, failed, ingesting)
 
 	resp := requestGetStatus(t, env, "")
@@ -53,17 +50,17 @@ func TestGetStatusEndpointReturnsAnalysesInEachState(t *testing.T) {
 
 func TestGetStatusEndpointOrdersAnalysesByNewestFirstThenID(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
-	oldest := fixture.CompletedAnalysis(analysisCreatedAt)
-	newest := fixture.CompletedAnalysis(analysisCreatedAt.Add(2 * time.Minute))
+	oldest := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
+	newest := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt.Add(2 * time.Minute))
 	// Created at the same time, so that only the id orders them.
-	tied := fixture.CompletedAnalyses(3, analysisCreatedAt)
+	tied := fixture.CompletedAnalyses(3, fixture.AnalysisCreatedAt)
 	for i, id := range []string{
 		"11111111-1111-4111-8111-111111111111",
 		"22222222-2222-4222-8222-222222222222",
 		"33333333-3333-4333-8333-333333333333",
 	} {
 		tied[i].ID = id
-		tied[i].CreatedAt = analysisCreatedAt.Add(time.Minute)
+		tied[i].CreatedAt = fixture.AnalysisCreatedAt.Add(time.Minute)
 	}
 	// Neither the insertion order nor its reverse is the expected order.
 	env.InsertAnalyses(t, tied[1], newest, tied[2], oldest, tied[0])
@@ -90,7 +87,7 @@ func TestGetStatusEndpointLimitsNumberOfAnalysesByCount(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := support.NewTestEnv(t, support.TestEnvOptions{})
-			analyses := fixture.CompletedAnalyses(tt.numAnalyses, analysisCreatedAt)
+			analyses := fixture.CompletedAnalyses(tt.numAnalyses, fixture.AnalysisCreatedAt)
 			env.InsertAnalyses(t, analyses...)
 
 			resp := requestGetStatus(t, env, tt.query)
@@ -103,7 +100,7 @@ func TestGetStatusEndpointLimitsNumberOfAnalysesByCount(t *testing.T) {
 
 func TestGetStatusEndpointReturnsOnlyAnalysisOfGivenID(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
-	analyses := fixture.CompletedAnalyses(3, analysisCreatedAt)
+	analyses := fixture.CompletedAnalyses(3, fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analyses...)
 	// Not the newest nor the oldest one
 	want := analyses[1]
@@ -153,7 +150,7 @@ func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 func TestGetStatusEndpointRejectsMalformedParameter(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	// An analysis exists, so that only the request itself is wrong.
-	analysis := fixture.CompletedAnalysis(analysisCreatedAt)
+	analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analysis)
 
 	tests := []struct {
@@ -187,9 +184,9 @@ func TestGetStatusEndpointRejectsMalformedParameter(t *testing.T) {
 func TestGetStatusEndpointRejectsUnknownAnalysisID(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	// Another analysis exists, which the response must not fall back to.
-	env.InsertAnalyses(t, fixture.CompletedAnalysis(analysisCreatedAt))
+	env.InsertAnalyses(t, fixture.CompletedAnalysis(fixture.AnalysisCreatedAt))
 
-	resp := requestGetStatus(t, env, "?analysis_id="+unknownAnalysisID)
+	resp := requestGetStatus(t, env, "?analysis_id="+uuid.NewV4().String())
 
 	support.RequireResponseError(t, resp, http.StatusNotFound)
 }
