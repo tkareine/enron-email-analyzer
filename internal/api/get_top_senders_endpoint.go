@@ -21,7 +21,7 @@ type topSender struct {
 }
 
 type errorAnalysisNotCompletedResponse struct {
-	Error         string `json:"error"`
+	errorResponse
 	AnalysisState string `json:"analysis_state"`
 }
 
