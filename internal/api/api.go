@@ -28,6 +28,7 @@ func NewHandler(cfg Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /start", h.postStartEndpoint)
 	mux.HandleFunc("GET /status", h.getStatusEndpoint)
+	mux.HandleFunc("GET /top-senders", h.getTopSendersEndpoint)
 	return mux
 }
 

@@ -14,6 +14,9 @@ func (i AnalysisID) String() string {
 	return uuid.UUID(i).String()
 }
 
+// AnalysisStateCompleted is the state of a successfully finished analysis.
+const AnalysisStateCompleted = "COMPLETED"
+
 type Analysis struct {
 	ID                AnalysisID
 	Filename          string

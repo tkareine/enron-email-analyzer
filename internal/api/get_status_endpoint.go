@@ -2,27 +2,13 @@ package api
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/tkareine/enron-email-analyzer/internal/database"
 	"github.com/tkareine/enron-email-analyzer/internal/domain"
 )
-
-const (
-	defaultCount = 10
-	maxCount     = 100
-)
-
-type getStatusRequest struct {
-	// AnalysisID is nil if the request doesn't select a single analysis.
-	AnalysisID *domain.AnalysisID
-	Count      int
-}
 
 type getStatusResponse struct {
 	Analyses []statusAnalysis `json:"analyses"`
@@ -40,19 +26,19 @@ type statusAnalysis struct {
 }
 
 func (h *handler) getStatusEndpoint(w http.ResponseWriter, r *http.Request) {
-	req, err := parseGetStatusRequest(r)
+	query, err := parseAnalysisQuery(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	var analyses []domain.Analysis
-	if req.AnalysisID != nil {
+	if query.AnalysisID != nil {
 		var analysis domain.Analysis
-		analysis, err = h.cfg.Database.FindOneAnalysis(r.Context(), *req.AnalysisID)
+		analysis, err = h.cfg.Database.FindOneAnalysis(r.Context(), *query.AnalysisID)
 		analyses = []domain.Analysis{analysis}
 	} else {
-		analyses, err = h.cfg.Database.FindManyAnalyses(r.Context(), req.Count)
+		analyses, err = h.cfg.Database.FindManyAnalyses(r.Context(), query.Count)
 	}
 	if errors.Is(err, database.ErrAnalysisNotFound) {
 		writeError(w, http.StatusNotFound, "no such analysis")
@@ -67,48 +53,12 @@ func (h *handler) getStatusEndpoint(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, makeGetStatusResponse(analyses))
 }
 
-// parseGetStatusRequest returns the query parameters in the request of GET
-// /status. The message of the returned error is meant for the API client.
-func parseGetStatusRequest(r *http.Request) (getStatusRequest, error) {
-	// Unlike r.URL.Query, ParseQuery reports malformed parameters.
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
-		return getStatusRequest{}, errors.New("malformed query string")
-	}
-	count, err := parseCount(query)
-	if err != nil {
-		return getStatusRequest{}, err
-	}
-	req := getStatusRequest{Count: count}
-	if query.Has("analysis_id") {
-		analysisID, err := domain.ParseAnalysisID(query.Get("analysis_id"))
-		if err != nil {
-			return getStatusRequest{}, errors.New("analysis_id must be a UUID")
-		}
-		req.AnalysisID = &analysisID
-	}
-	return req, nil
-}
-
 func makeGetStatusResponse(analyses []domain.Analysis) getStatusResponse {
 	resp := getStatusResponse{Analyses: make([]statusAnalysis, len(analyses))}
 	for i, a := range analyses {
 		resp.Analyses[i] = makeStatusAnalysis(a)
 	}
 	return resp
-}
-
-// parseCount returns the count query parameter, or its default value if
-// it's missing.
-func parseCount(query url.Values) (int, error) {
-	if !query.Has("count") {
-		return defaultCount, nil
-	}
-	count, err := strconv.Atoi(query.Get("count"))
-	if err != nil || count < 1 || count > maxCount {
-		return 0, fmt.Errorf("count must be an integer between 1 and %d", maxCount)
-	}
-	return count, nil
 }
 
 // makeStatusAnalysis returns the representation of a in the response of

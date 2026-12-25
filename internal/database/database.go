@@ -35,7 +35,7 @@ func New(pool *pgxpool.Pool) *Database {
 const analysisColumns = `id, filename, analysis_state::text, messages_processed,
 	messages_skipped, error, created_at, finished_at`
 
-// ErrAnalysisNotFound means that no analysis has the requested id.
+// ErrAnalysisNotFound means that no analysis matches the query.
 var ErrAnalysisNotFound = errors.New("analysis not found")
 
 // InsertAnalysis inserts a new analysis of filename in the INGESTING
@@ -75,6 +75,39 @@ func (db *Database) FindManyAnalyses(ctx context.Context, count int) ([]domain.A
 		return nil, fmt.Errorf("find many analyses: %w", err)
 	}
 	return analyses, nil
+}
+
+// FindLatestCompletedAnalysis returns the newest analysis in the COMPLETED
+// state, or ErrAnalysisNotFound if there are none.
+func (db *Database) FindLatestCompletedAnalysis(ctx context.Context) (domain.Analysis, error) {
+	rows, _ := db.pool.Query(ctx,
+		"select "+analysisColumns+` from analysis
+		 where analysis_state = $1
+		 order by created_at desc, id
+		 limit 1`, domain.AnalysisStateCompleted)
+	a, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[domain.Analysis])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Analysis{}, ErrAnalysisNotFound
+	}
+	if err != nil {
+		return domain.Analysis{}, fmt.Errorf("find latest completed analysis: %w", err)
+	}
+	return a, nil
+}
+
+// FindTopSenders returns at most count senders of the analysis of id, the
+// sender with the most messages first.
+func (db *Database) FindTopSenders(ctx context.Context, id domain.AnalysisID, count int) ([]domain.AnalysisSender, error) {
+	rows, _ := db.pool.Query(ctx,
+		`select sender, message_count from analysis_sender
+		 where analysis_id = $1
+		 order by message_count desc, sender
+		 limit $2`, id, count)
+	senders, err := pgx.CollectRows(rows, pgx.RowToStructByName[domain.AnalysisSender])
+	if err != nil {
+		return nil, fmt.Errorf("find top senders: %w", err)
+	}
+	return senders, nil
 }
 
 // Migrate applies the embedded database migrations that aren't applied
