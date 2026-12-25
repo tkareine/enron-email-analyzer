@@ -13,7 +13,7 @@ import (
 	"github.com/tkareine/enron-email-analyzer/test/support"
 )
 
-type statusResponse struct {
+type getStatusResponse struct {
 	Analyses []statusAnalysis `json:"analyses"`
 }
 
@@ -130,7 +130,7 @@ func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 
 	resp := support.RequestGet(t, env, startResp.Header.Get("Location"))
 
-	got := requireResponseStatusOK(t, resp)
+	got := requireGetStatusResponseOK(t, resp)
 	if len(got.Analyses) != 1 {
 		t.Fatalf("number of analyses = %d, want 1", len(got.Analyses))
 	}
@@ -197,11 +197,11 @@ func requestGetStatus(t *testing.T, env *support.TestEnv, query string) *http.Re
 	return support.RequestGet(t, env, "/status"+query)
 }
 
-// requireResponseStatusOK asserts a 200 response, and returns its body.
-func requireResponseStatusOK(t *testing.T, resp *http.Response) statusResponse {
+// requireGetStatusResponseOK asserts a 200 response, and returns its body.
+func requireGetStatusResponseOK(t *testing.T, resp *http.Response) getStatusResponse {
 	t.Helper()
-	var got statusResponse
-	support.DecodeResponseOK(t, resp, &got)
+	var got getStatusResponse
+	support.DecodeJSONResponseOK(t, resp, &got)
 	return got
 }
 
@@ -212,9 +212,9 @@ func requireResponseStatusOK(t *testing.T, resp *http.Response) statusResponse {
 func requireResponseStatusAnalyses(t *testing.T, resp *http.Response, want ...fixture.Analysis) {
 	t.Helper()
 	var got any
-	support.DecodeResponseOK(t, resp, &got)
+	support.DecodeJSONResponseOK(t, resp, &got)
 
-	wantBody := statusResponse{Analyses: []statusAnalysis{}}
+	wantBody := getStatusResponse{Analyses: []statusAnalysis{}}
 	for _, a := range want {
 		wantBody.Analyses = append(wantBody.Analyses, makeStatusAnalysis(a))
 	}

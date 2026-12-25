@@ -87,9 +87,9 @@ func RequireResponseError(t *testing.T, resp *http.Response, status int) {
 	}
 }
 
-// DecodeResponseOK asserts a 200 response with a JSON body, and decodes the
+// DecodeJSONResponseOK asserts a 200 response with a JSON body, and decodes the
 // body into dst.
-func DecodeResponseOK(t *testing.T, resp *http.Response, dst any) {
+func DecodeJSONResponseOK(t *testing.T, resp *http.Response, dst any) {
 	t.Helper()
 	body := ReadResponseBody(t, resp)
 	if resp.StatusCode != http.StatusOK {

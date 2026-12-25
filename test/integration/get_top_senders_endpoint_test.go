@@ -13,7 +13,7 @@ import (
 	"github.com/tkareine/enron-email-analyzer/test/support"
 )
 
-type topSendersResponse struct {
+type getTopSendersResponse struct {
 	AnalysisID string      `json:"analysis_id"`
 	Filename   string      `json:"filename"`
 	Senders    []topSender `json:"senders"`
@@ -24,7 +24,7 @@ type topSender struct {
 	MessageCount int64  `json:"message_count"`
 }
 
-type analysisNotCompletedResponse struct {
+type errorAnalysisNotCompletedResponse struct {
 	Error         *string `json:"error"`
 	AnalysisState *string `json:"analysis_state"`
 }
@@ -54,7 +54,7 @@ func TestGetTopSendersEndpointOrdersSendersByMessageCountThenSender(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			resp := requestGetTopSenders(t, env, tt.query)
 
-			requireResponseTopSenders(t, resp, analysis, tt.want...)
+			requireTopSendersResponse(t, resp, analysis, tt.want...)
 		})
 	}
 }
@@ -85,7 +85,7 @@ func TestGetTopSendersEndpointLimitsNumberOfSendersByCount(t *testing.T) {
 
 			resp := requestGetTopSenders(t, env, tt.query)
 
-			requireResponseTopSenders(t, resp, analysis, senders[:tt.wantCount]...)
+			requireTopSendersResponse(t, resp, analysis, senders[:tt.wantCount]...)
 		})
 	}
 }
@@ -98,7 +98,7 @@ func TestGetTopSendersEndpointReturnsEmptyListWithoutSenders(t *testing.T) {
 
 	resp := requestGetTopSenders(t, env, "")
 
-	requireResponseTopSenders(t, resp, analysis)
+	requireTopSendersResponse(t, resp, analysis)
 }
 
 func TestGetTopSendersEndpointDefaultsToLatestCompletedAnalysis(t *testing.T) {
@@ -171,7 +171,7 @@ func TestGetTopSendersEndpointDefaultsToLatestCompletedAnalysis(t *testing.T) {
 
 			resp := requestGetTopSenders(t, env, "")
 
-			requireResponseTopSenders(t, resp, tt.want, senderOfAnalysis(tt.want))
+			requireTopSendersResponse(t, resp, tt.want, senderOfAnalysis(tt.want))
 		})
 	}
 }
@@ -203,7 +203,7 @@ func TestGetTopSendersEndpointReturnsSendersOfGivenAnalysisID(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			resp := requestGetTopSenders(t, env, tt.query)
 
-			requireResponseTopSenders(t, resp, want, senders[:tt.wantCount]...)
+			requireTopSendersResponse(t, resp, want, senders[:tt.wantCount]...)
 		})
 	}
 }
@@ -293,7 +293,7 @@ func TestGetTopSendersEndpointRejectsGivenAnalysisNotCompleted(t *testing.T) {
 		t.Run(analysis.AnalysisState, func(t *testing.T) {
 			resp := requestGetTopSenders(t, env, "?analysis_id="+analysis.ID)
 
-			requireResponseAnalysisNotCompleted(t, resp, analysis.AnalysisState)
+			requireErrorAnalysisNotCompletedResponse(t, resp, analysis.AnalysisState)
 		})
 	}
 }
@@ -311,15 +311,15 @@ func senderOfAnalysis(a fixture.Analysis) fixture.AnalysisSender {
 	return fixture.AnalysisSender{Sender: a.ID + "@enron.com", MessageCount: 7}
 }
 
-// requireResponseTopSenders asserts a 200 response for analysis, having
+// requireTopSendersResponse asserts a 200 response for analysis, having
 // exactly the senders of want, in order. It compares the bodies as generic
 // JSON values, so that a null list differs from an empty one.
-func requireResponseTopSenders(t *testing.T, resp *http.Response, analysis fixture.Analysis, want ...fixture.AnalysisSender) {
+func requireTopSendersResponse(t *testing.T, resp *http.Response, analysis fixture.Analysis, want ...fixture.AnalysisSender) {
 	t.Helper()
 	var got any
-	support.DecodeResponseOK(t, resp, &got)
+	support.DecodeJSONResponseOK(t, resp, &got)
 
-	wantBody := topSendersResponse{
+	wantBody := getTopSendersResponse{
 		AnalysisID: analysis.ID,
 		Filename:   analysis.Filename,
 		Senders:    []topSender{},
@@ -341,9 +341,9 @@ func requireResponseTopSenders(t *testing.T, resp *http.Response, analysis fixtu
 	}
 }
 
-// requireResponseAnalysisNotCompleted asserts a 409 response having an error
+// requireErrorAnalysisNotCompletedResponse asserts a 409 response having an error
 // message and the state of the analysis.
-func requireResponseAnalysisNotCompleted(t *testing.T, resp *http.Response, state string) {
+func requireErrorAnalysisNotCompletedResponse(t *testing.T, resp *http.Response, state string) {
 	t.Helper()
 	body := support.ReadResponseBody(t, resp)
 	if resp.StatusCode != http.StatusConflict {
@@ -351,7 +351,7 @@ func requireResponseAnalysisNotCompleted(t *testing.T, resp *http.Response, stat
 	}
 	support.RequireResponseJSONContentType(t, resp)
 
-	var got analysisNotCompletedResponse
+	var got errorAnalysisNotCompletedResponse
 	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatalf("decode body %s: %v", body, err)
 	}

@@ -20,7 +20,7 @@ type topSender struct {
 	MessageCount int64  `json:"message_count"`
 }
 
-type analysisNotCompletedResponse struct {
+type errorAnalysisNotCompletedResponse struct {
 	Error         string `json:"error"`
 	AnalysisState string `json:"analysis_state"`
 }
@@ -51,7 +51,7 @@ func (h *handler) getTopSendersEndpoint(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if analysis.AnalysisState != domain.AnalysisStateCompleted {
-		writeJSON(w, http.StatusConflict, analysisNotCompletedResponse{
+		writeJSON(w, http.StatusConflict, errorAnalysisNotCompletedResponse{
 			Error:         "analysis is not completed",
 			AnalysisState: analysis.AnalysisState,
 		})
