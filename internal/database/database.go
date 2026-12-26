@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tkareine/enron-email-analyzer/internal/domain"
-	"github.com/tkareine/enron-email-analyzer/internal/ingest"
 )
 
 //go:embed migrations/*.sql
@@ -58,7 +57,7 @@ var ErrAnalysisNotIngesting = errors.New("analysis is not ingesting")
 
 // CompleteAnalysis stores the result of the analysis of id, and changes its
 // state from INGESTING to COMPLETED, in one transaction.
-func (db *Database) CompleteAnalysis(ctx context.Context, id domain.AnalysisID, result ingest.Result) error {
+func (db *Database) CompleteAnalysis(ctx context.Context, id domain.AnalysisID, result domain.AnalysisResult) error {
 	senders := make([][]any, 0, len(result.CountsBySender))
 	for sender, count := range result.CountsBySender {
 		senders = append(senders, []any{id, sender, count})

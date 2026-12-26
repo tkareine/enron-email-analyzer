@@ -12,6 +12,8 @@ import (
 	"io"
 	"strings"
 	"unicode"
+
+	"github.com/tkareine/enron-email-analyzer/internal/domain"
 )
 
 const (
@@ -24,40 +26,30 @@ const (
 
 var fromPrefix = []byte("From:")
 
-// Result has the metrics of an ingested archive.
-type Result struct {
-	// MessagesProcessed includes MessagesSkipped.
-	MessagesProcessed int64
-	// MessagesSkipped is the number of messages without a usable sender.
-	MessagesSkipped int64
-	// CountsBySender has the number of messages by sender.
-	CountsBySender map[string]int64
-}
-
 // Archive reads a gzip tar archive in a streaming manner until its end, and
 // returns its metrics. It returns an error if the archive is corrupted, or
 // if ctx is canceled.
-func Archive(ctx context.Context, archive io.Reader) (Result, error) {
+func Archive(ctx context.Context, archive io.Reader) (domain.AnalysisResult, error) {
 	gz, err := gzip.NewReader(archive)
 	if err != nil {
-		return Result{}, fmt.Errorf("read gzip header: %w", err)
+		return domain.AnalysisResult{}, fmt.Errorf("read gzip header: %w", err)
 	}
 	defer gz.Close()
 
-	result := Result{CountsBySender: map[string]int64{}}
+	result := domain.AnalysisResult{CountsBySender: map[string]int64{}}
 	tr := tar.NewReader(gz)
 	// Reused, because an archive has a great number of messages.
 	buf := bufio.NewReaderSize(nil, maxMessageReadBytes)
 	for {
 		if err := ctx.Err(); err != nil {
-			return Result{}, err
+			return domain.AnalysisResult{}, err
 		}
 		hdr, err := tr.Next()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return Result{}, fmt.Errorf("read tar entry: %w", err)
+			return domain.AnalysisResult{}, fmt.Errorf("read tar entry: %w", err)
 		}
 		if hdr.Typeflag != tar.TypeReg {
 			continue
@@ -65,7 +57,7 @@ func Archive(ctx context.Context, archive io.Reader) (Result, error) {
 
 		sender, err := readSender(tr, buf)
 		if err != nil {
-			return Result{}, fmt.Errorf("read message: %w", err)
+			return domain.AnalysisResult{}, fmt.Errorf("read message: %w", err)
 		}
 		result.MessagesProcessed++
 		if sender == "" {
@@ -78,7 +70,7 @@ func Archive(ctx context.Context, archive io.Reader) (Result, error) {
 	// The gzip checksum is at the end of the stream, after the last tar
 	// entry.
 	if _, err := io.Copy(io.Discard, gz); err != nil {
-		return Result{}, fmt.Errorf("read end of archive: %w", err)
+		return domain.AnalysisResult{}, fmt.Errorf("read end of archive: %w", err)
 	}
 	return result, nil
 }
