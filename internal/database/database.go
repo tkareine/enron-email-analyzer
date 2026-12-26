@@ -31,6 +31,14 @@ func New(pool *pgxpool.Pool) *Database {
 	return &Database{pool: pool}
 }
 
+// Ping checks that the database accepts queries.
+func (db *Database) Ping(ctx context.Context) error {
+	if err := db.pool.Ping(ctx); err != nil {
+		return fmt.Errorf("ping database: %w", err)
+	}
+	return nil
+}
+
 // analysisColumns selects the fields of domain.Analysis.
 const analysisColumns = `id, filename, analysis_state::text, messages_processed,
 	messages_skipped, error, created_at, finished_at`
