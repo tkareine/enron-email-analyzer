@@ -101,6 +101,8 @@ Targets:
   lint-md              Run Prettier on Markdown files
   lint-md-docker       Run Prettier on Markdown files in a Docker container
 
+  build                Build the app to \`$(BIN_DIR)/$(APP_NAME)\`
+
   test                 Run all tests
   test-unit            Run all unit tests
 

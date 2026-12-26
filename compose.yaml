@@ -1,0 +1,52 @@
+# Local environment. The passwords are for local use only.
+#
+# Reference: https://docs.docker.com/reference/compose-file/
+name: enron-email-analyzer
+
+services:
+  analyzer-api:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ANALYZER_API_PORT: "8080"
+      ANALYZER_API_ARCHIVE_DIR: /archives
+      ANALYZER_API_ADMIN_DATABASE_URL: postgres://analyzeradmin:analyzeradmin@postgres:5432/analyzerapidb?sslmode=disable
+      ANALYZER_API_APP_DATABASE_URL: postgres://analyzerapp:analyzerapp@postgres:5432/analyzerapidb?sslmode=disable
+      # Uses the default value of the app if empty
+      ANALYZER_API_MAX_NUM_JOBS: ${ANALYZER_API_MAX_NUM_JOBS:-}
+    ports:
+      - "127.0.0.1:${ANALYZER_API_PORT:-8080}:8080"
+    volumes:
+      - ./archives:/archives:ro
+    # Longer than the app's own shutdown timeout of 30 seconds
+    stop_grace_period: 35s
+
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_DB: analyzerapidb
+      POSTGRES_USER: analyzeradmin
+      POSTGRES_PASSWORD: analyzeradmin
+    configs:
+      - source: create_app_user
+        target: /docker-entrypoint-initdb.d/create_app_user.sql
+    volumes:
+      - ./appdata/postgres:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the temporary server that runs the init scripts
+      # listens only on a Unix socket
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "analyzeradmin", "-d", "analyzerapidb"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    ports:
+      - "127.0.0.1:5432:5432"
+
+configs:
+  # Runs only when the data directory is empty. The database migrations
+  # grant privileges to the user.
+  create_app_user:
+    content: |
+      create role analyzerapp login password 'analyzerapp';

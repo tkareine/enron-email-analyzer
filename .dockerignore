@@ -1,0 +1,6 @@
+# Allow only what the image build needs
+*
+!/cmd
+!/internal
+!/go.mod
+!/go.sum
