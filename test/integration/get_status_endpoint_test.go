@@ -40,12 +40,12 @@ func TestGetStatusEndpointReturnsAnalysesInEachState(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	completed := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	failed := fixture.FailedAnalysis(fixture.AnalysisCreatedAt.Add(time.Minute))
-	ingesting := fixture.IngestingAnalysis(fixture.AnalysisCreatedAt.Add(2 * time.Minute))
-	env.InsertAnalyses(t, completed, failed, ingesting)
+	analyzing := fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt.Add(2 * time.Minute))
+	env.InsertAnalyses(t, completed, failed, analyzing)
 
 	resp := requestGetStatus(t, env, "")
 
-	requireResponseStatusAnalyses(t, resp, ingesting, failed, completed)
+	requireResponseStatusAnalyses(t, resp, analyzing, failed, completed)
 }
 
 func TestGetStatusEndpointOrdersAnalysesByNewestFirstThenID(t *testing.T) {
@@ -146,8 +146,8 @@ func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 		t.Errorf("filename = %q, want %q", analysis.Filename, fixture.ArchiveFilename)
 	}
 	// The analysis job may have finished already.
-	if analysis.AnalysisState != "INGESTING" && analysis.AnalysisState != "COMPLETED" {
-		t.Errorf("analysis_state = %q, want INGESTING or COMPLETED", analysis.AnalysisState)
+	if analysis.AnalysisState != "ANALYZING" && analysis.AnalysisState != "COMPLETED" {
+		t.Errorf("analysis_state = %q, want ANALYZING or COMPLETED", analysis.AnalysisState)
 	}
 }
 

@@ -38,7 +38,7 @@ const analysisColumns = `id, filename, analysis_state::text, messages_processed,
 // ErrAnalysisNotFound means that no analysis matches the query.
 var ErrAnalysisNotFound = errors.New("analysis not found")
 
-// InsertAnalysis inserts a new analysis of filename in the INGESTING
+// InsertAnalysis inserts a new analysis of filename in the ANALYZING
 // state.
 func (db *Database) InsertAnalysis(ctx context.Context, filename string) (domain.Analysis, error) {
 	// Query's error is also returned when collecting the rows.
@@ -51,12 +51,12 @@ func (db *Database) InsertAnalysis(ctx context.Context, filename string) (domain
 	return a, nil
 }
 
-// ErrAnalysisNotIngesting means that the analysis to update isn't in the
-// INGESTING state.
-var ErrAnalysisNotIngesting = errors.New("analysis is not ingesting")
+// ErrAnalysisNotAnalyzing means that the analysis to update isn't in the
+// ANALYZING state.
+var ErrAnalysisNotAnalyzing = errors.New("analysis is not analyzing")
 
 // CompleteAnalysis stores the result of the analysis of id, and changes its
-// state from INGESTING to COMPLETED, in one transaction.
+// state from ANALYZING to COMPLETED, in one transaction.
 func (db *Database) CompleteAnalysis(ctx context.Context, id domain.AnalysisID, result domain.AnalysisResult) error {
 	senders := make([][]any, 0, len(result.CountsBySender))
 	for sender, count := range result.CountsBySender {
@@ -68,12 +68,12 @@ func (db *Database) CompleteAnalysis(ctx context.Context, id domain.AnalysisID, 
 			`update analysis
 			 set analysis_state = $2, messages_processed = $3, messages_skipped = $4, finished_at = now()
 			 where id = $1 and analysis_state = $5`,
-			id, domain.AnalysisStateCompleted, result.MessagesProcessed, result.MessagesSkipped, domain.AnalysisStateIngesting)
+			id, domain.AnalysisStateCompleted, result.MessagesProcessed, result.MessagesSkipped, domain.AnalysisStateAnalyzing)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
-			return ErrAnalysisNotIngesting
+			return ErrAnalysisNotAnalyzing
 		}
 		_, err = tx.CopyFrom(ctx,
 			pgx.Identifier{"analysis_sender"},
@@ -87,16 +87,16 @@ func (db *Database) CompleteAnalysis(ctx context.Context, id domain.AnalysisID, 
 	return nil
 }
 
-// FailAnalysis changes the state of the analysis of id from INGESTING to
+// FailAnalysis changes the state of the analysis of id from ANALYZING to
 // FAILED, with message as its error.
 func (db *Database) FailAnalysis(ctx context.Context, id domain.AnalysisID, message string) error {
 	tag, err := db.pool.Exec(ctx,
 		`update analysis
 		 set analysis_state = $2, error = $3, finished_at = now()
 		 where id = $1 and analysis_state = $4`,
-		id, domain.AnalysisStateFailed, message, domain.AnalysisStateIngesting)
+		id, domain.AnalysisStateFailed, message, domain.AnalysisStateAnalyzing)
 	if err == nil && tag.RowsAffected() == 0 {
-		err = ErrAnalysisNotIngesting
+		err = ErrAnalysisNotAnalyzing
 	}
 	if err != nil {
 		return fmt.Errorf("fail analysis: %w", err)

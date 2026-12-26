@@ -335,8 +335,8 @@ func requireDatabaseAnalysisRow(t *testing.T, env *support.TestEnv, id, filename
 	if gotFilename != filename {
 		t.Errorf("analysis %s filename = %q, want %q", id, gotFilename, filename)
 	}
-	if gotState != "INGESTING" && gotState != "COMPLETED" {
-		t.Errorf("analysis %s analysis_state = %q, want INGESTING or COMPLETED", id, gotState)
+	if gotState != "ANALYZING" && gotState != "COMPLETED" {
+		t.Errorf("analysis %s analysis_state = %q, want ANALYZING or COMPLETED", id, gotState)
 	}
 }
 

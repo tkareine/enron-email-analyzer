@@ -15,8 +15,8 @@ func (i AnalysisID) String() string {
 }
 
 const (
-	// AnalysisStateIngesting is the state of an analysis in progress.
-	AnalysisStateIngesting = "INGESTING"
+	// AnalysisStateAnalyzing is the state of an analysis in progress.
+	AnalysisStateAnalyzing = "ANALYZING"
 	// AnalysisStateCompleted is the state of a successfully finished analysis.
 	AnalysisStateCompleted = "COMPLETED"
 	// AnalysisStateFailed is the state of an analysis finished with an error.

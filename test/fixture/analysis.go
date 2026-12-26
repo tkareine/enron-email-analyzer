@@ -18,12 +18,12 @@ type Analysis struct {
 	FinishedAt        *time.Time
 }
 
-// IngestingAnalysis returns an analysis in progress, created at createdAt.
-func IngestingAnalysis(createdAt time.Time) Analysis {
+// AnalyzingAnalysis returns an analysis in progress, created at createdAt.
+func AnalyzingAnalysis(createdAt time.Time) Analysis {
 	return Analysis{
 		ID:                uuid.NewV4(),
-		Filename:          "ingesting.tar.gz",
-		AnalysisState:     "INGESTING",
+		Filename:          "analyzing.tar.gz",
+		AnalysisState:     "ANALYZING",
 		MessagesProcessed: 214000,
 		MessagesSkipped:   3,
 		CreatedAt:         createdAt,

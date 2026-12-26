@@ -1,6 +1,6 @@
 package domain
 
-// AnalysisResult has the metrics of an ingested archive.
+// AnalysisResult has the metrics of an analyzed archive.
 type AnalysisResult struct {
 	// MessagesProcessed includes MessagesSkipped.
 	MessagesProcessed int64

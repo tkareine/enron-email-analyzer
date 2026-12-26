@@ -1,7 +1,7 @@
 # Enron email analyzer: design
 
-A web service implemented in [Golang] that ingests an Enron email archive
-(`.tar.gz`) and reports the top senders over HTTP. Each ingestion is an
+A web service implemented in [Golang] that reads an Enron email archive
+(`.tar.gz`) and reports the top senders over HTTP. Each read is an
 _analysis_, persisted in [PostgreSQL] v19.
 
 Requirements are in [requirements.md](requirements.md).
@@ -29,7 +29,7 @@ C4Container
     UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
 ```
 
-An Analyzer API process ingests an email archive by analysing it in an
+An Analyzer API process consumes an email archive by analyzing it in an
 analysis job, running in the background. An analysis job reads the email
 archive in a streaming manner, keeping and updating total metrics
 in-memory, and updating metrics to the database periodically.
@@ -86,7 +86,7 @@ An accepted job returns `202` response with the header `Location:
 {
   "id": "57216234-f2c0-4f3d-bc29-df82efe68ade",
   "filename": "enron_mail_20150507.tar.gz",
-  "analysis_state": "INGESTING"
+  "analysis_state": "ANALYZING"
 }
 ```
 
@@ -96,7 +96,7 @@ leave no state behind. Corruption found later makes analysis state as
 `FAILED`.
 
 Every accepted request creates a new analysis, even for a file that is
-already being ingested.
+already being analyzed.
 
 #### Error handling
 
@@ -126,7 +126,7 @@ A successful response has `200` code. Example response body:
     {
       "id": "57216234-f2c0-4f3d-bc29-df82efe68ade",
       "filename": "enron_mail_20150507.tar.gz",
-      "analysis_state": "INGESTING",
+      "analysis_state": "ANALYZING",
       "messages_processed": 214000,
       "messages_skipped": 0,
       "error": null,
@@ -137,8 +137,9 @@ A successful response has `200` code. Example response body:
 }
 ```
 
-`messages_processed` includes skipped messages, which are those without a usable
-sender. Ingestion has finished successfully when the state is `COMPLETED`.
+`messages_processed` includes skipped messages, which are those without
+a usable sender. An analysis has finished successfully when its state is
+`COMPLETED`.
 
 #### Error handling
 
@@ -226,7 +227,7 @@ Count a skipped message as processed.
 
 ```mermaid
 flowchart TD
-    A[POST /start] -->|Start analysis| B(INGESTING)
+    A[POST /start] -->|Start analysis| B(ANALYZING)
     B --> C{Any non-fatal error?}
     C -->|No| D[COMPLETED]
     C -->|Yes| E[FAILED]
@@ -234,7 +235,7 @@ flowchart TD
 
 Analyzer API runs an analysis job in the background using one goroutine.
 
-In the `INGESTING` state, the job streams the archive and counts senders
+In the `ANALYZING` state, the job streams the archive and counts senders
 in its own map. The job uses the application's context, not the
 request's. Approximately once a second, the job updates the message
 counts and `heartbeat_at`.
@@ -258,7 +259,7 @@ Non-fatal errors are:
 
 - Stale job detection: The job detects it has become stale by not
   finding its analysis row to update by querying `where id = $1 and
-analysis_state = 'INGESTING'`. See the _Stale analysis sweeper
+analysis_state = 'ANALYZING'`. See the _Stale analysis sweeper
   background job_ section.
 
 ## Database
@@ -277,12 +278,12 @@ Analyzer API uses two database users:
 Showing most relevant database objects:
 
 ```sql
-create type analysis_state as enum ('INGESTING', 'COMPLETED', 'FAILED');
+create type analysis_state as enum ('ANALYZING', 'COMPLETED', 'FAILED');
 
 create table analysis (
   id                 uuid primary key default gen_random_uuid(),
   filename           text not null check (char_length(filename) > 0),
-  analysis_state     analysis_state not null default 'INGESTING',
+  analysis_state     analysis_state not null default 'ANALYZING',
   messages_processed bigint not null default 0 check (messages_processed >= 0),
   messages_skipped   bigint not null default 0 check (messages_skipped >= 0),
   error              text check (char_length(error) > 0),
@@ -304,9 +305,9 @@ create table analysis_sender (
 create index analysis_sender_top
   on analysis_sender (analysis_id, message_count desc, sender);
 
-create index analysis_ingesting_heartbeat
+create index analysis_analyzing_heartbeat
   on analysis (heartbeat_at)
-  where analysis_state = 'INGESTING';
+  where analysis_state = 'ANALYZING';
 ```
 
 ## Stale analysis sweeper background job
@@ -315,7 +316,7 @@ Each Analyzer API process periodically runs a sweeper background job for
 detecting stale jobs. An analysis job becomes stale if it hasn't updated
 its heartbeat within 30 seconds.
 
-If an Analyzer API process crashes, all its analysis jobs in `INGESTING`
+If an Analyzer API process crashes, all its analysis jobs in `ANALYZING`
 state are detected as stale by another Analyzer API process. This is a
 form of crash recovery.
 
@@ -332,7 +333,7 @@ update analysis
 set analysis_state = 'FAILED',
     error          = 'analysis job stopped sending heartbeats',
     finished_at    = now()
-where analysis_state = 'INGESTING'
+where analysis_state = 'ANALYZING'
   and heartbeat_at < now() - interval '30 seconds'
 returning id;
 ```
@@ -345,7 +346,7 @@ stale analysis is marked `FAILED` exactly once.
 ## Analyzer API shutdown
 
 When an API process receives SIGTERM the first time, the process stops
-all its analysis jobs in `INGESTING` state and marks them as `FAILED`.
+all its analysis jobs in `ANALYZING` state and marks them as `FAILED`.
 The process starts an internal timeout of 30 seconds to exit cleanly; if
 the timeout is unmet, the process crashes.
 
@@ -370,14 +371,14 @@ Because every `Message-ID` is unique, it can't be used to detect duplicates.
 
 ## Components
 
-| Package             | Responsibility                                                |
-| ------------------- | ------------------------------------------------------------- |
-| `cmd/analyzer-api`  | Config, wiring, graceful shutdown                             |
-| `internal/api`      | HTTP handlers and JSON                                        |
-| `internal/database` | Postgres queries (`pgx`) and embedded migrations              |
-| `internal/domain`   | Domain types used between internal packages                   |
-| `internal/ingest`   | `io.Reader` in, sender counts out                             |
-| `internal/job`      | Run lifecycle: progress, completion, failure, stale-run sweep |
+| Package             | Responsibility                                                     |
+| ------------------- | ------------------------------------------------------------------ |
+| `cmd/analyzer-api`  | Config, wiring, graceful shutdown                                  |
+| `internal/analyze`  | Analysis: `io.Reader` in, sender counts out                        |
+| `internal/api`      | HTTP handlers and JSON                                             |
+| `internal/database` | Postgres queries (`pgx`) and embedded migrations                   |
+| `internal/domain`   | Domain types used between internal packages                        |
+| `internal/job`      | Run lifecycle: progress, completion, failure, stale analysis sweep |
 
 ## Configuration
 

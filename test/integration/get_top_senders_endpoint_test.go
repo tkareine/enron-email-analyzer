@@ -152,12 +152,12 @@ func TestGetTopSendersEndpointDefaultsToLatestCompletedAnalysis(t *testing.T) {
 			want:     tied[0],
 		},
 		{
-			name: "newer analyses are ingesting and failed",
+			name: "newer analyses are analyzing and failed",
 			analyses: []fixture.Analysis{
 				older,
 				newer,
 				fixture.FailedAnalysis(fixture.AnalysisCreatedAt.Add(2 * time.Minute)),
-				fixture.IngestingAnalysis(fixture.AnalysisCreatedAt.Add(3 * time.Minute)),
+				fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt.Add(3 * time.Minute)),
 			},
 			want: newer,
 		},
@@ -266,9 +266,9 @@ func TestGetTopSendersEndpointRejectsWithoutCompletedAnalysis(t *testing.T) {
 		analyses []fixture.Analysis
 	}{
 		{"no analyses", nil},
-		{"only ingesting and failed analyses", []fixture.Analysis{
+		{"only analyzing and failed analyses", []fixture.Analysis{
 			fixture.FailedAnalysis(fixture.AnalysisCreatedAt),
-			fixture.IngestingAnalysis(fixture.AnalysisCreatedAt.Add(time.Minute)),
+			fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt.Add(time.Minute)),
 		}},
 	}
 
@@ -288,12 +288,12 @@ func TestGetTopSendersEndpointRejectsGivenAnalysisNotCompleted(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	// A completed analysis exists, which the response must not fall back to.
 	completed := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
-	ingesting := fixture.IngestingAnalysis(fixture.AnalysisCreatedAt)
+	analyzing := fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt)
 	failed := fixture.FailedAnalysis(fixture.AnalysisCreatedAt)
-	env.InsertAnalyses(t, completed, ingesting, failed)
+	env.InsertAnalyses(t, completed, analyzing, failed)
 	env.InsertAnalysisSenders(t, completed.ID, senderOfAnalysis(completed))
 
-	for _, analysis := range []fixture.Analysis{ingesting, failed} {
+	for _, analysis := range []fixture.Analysis{analyzing, failed} {
 		t.Run(analysis.AnalysisState, func(t *testing.T) {
 			resp := requestGetTopSenders(t, env, "?analysis_id="+analysis.ID.String())
 

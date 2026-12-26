@@ -1,5 +1,5 @@
-// Package ingest counts the senders of the messages in an email archive.
-package ingest
+// Package analyze counts the senders of the messages in an email archive.
+package analyze
 
 import (
 	"archive/tar"

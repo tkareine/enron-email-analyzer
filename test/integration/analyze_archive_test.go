@@ -13,7 +13,7 @@ import (
 	"github.com/tkareine/enron-email-analyzer/test/support"
 )
 
-func TestIngestArchiveWhenAnalysisSuccess(t *testing.T) {
+func TestAnalyzeArchiveWhenAnalysisSuccess(t *testing.T) {
 	kayMann := fixture.Mail("kay.mann@enron.com", "kay")
 
 	tests := []struct {
@@ -153,7 +153,7 @@ func TestIngestArchiveWhenAnalysisSuccess(t *testing.T) {
 	}
 }
 
-func TestIngestArchiveWhenAnalysisFailureByCorruptedArchive(t *testing.T) {
+func TestAnalyzeArchiveWhenAnalysisFailureByCorruptedArchive(t *testing.T) {
 	const secondName = "maildir/mann-k/inbox/2."
 	// The random body doesn't compress, so that the archive is long enough
 	// for its first tar header to be readable even if the end is missing.
@@ -241,7 +241,7 @@ func startAnalysis(t *testing.T, env *support.TestEnv, filename string) uuid.UUI
 }
 
 // waitForAnalysisToFinish polls GET /status until the analysis id is no
-// longer in the INGESTING state, and returns its status.
+// longer in the ANALYZING state, and returns its status.
 func waitForAnalysisToFinish(t *testing.T, env *support.TestEnv, id uuid.UUID) statusAnalysis {
 	t.Helper()
 	const timeout = 5 * time.Second
@@ -251,11 +251,11 @@ func waitForAnalysisToFinish(t *testing.T, env *support.TestEnv, id uuid.UUID) s
 		if len(got.Analyses) != 1 {
 			t.Fatalf("number of analyses = %d, want 1", len(got.Analyses))
 		}
-		if got.Analyses[0].AnalysisState != "INGESTING" {
+		if got.Analyses[0].AnalysisState != "ANALYZING" {
 			return got.Analyses[0]
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("analysis_state = INGESTING for %s after the analysis was accepted, want the job to finish", timeout)
+			t.Fatalf("analysis_state = ANALYZING for %s after the analysis was accepted, want the job to finish", timeout)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

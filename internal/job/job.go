@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tkareine/enron-email-analyzer/internal/analyze"
 	"github.com/tkareine/enron-email-analyzer/internal/database"
 	"github.com/tkareine/enron-email-analyzer/internal/domain"
-	"github.com/tkareine/enron-email-analyzer/internal/ingest"
 )
 
 // failTimeout limits marking an analysis as FAILED, so that an unavailable
@@ -69,10 +69,10 @@ func (r *Runner) StartAnalysis(release func(), analysisID domain.AnalysisID, arc
 	})
 }
 
-// runAnalysis ingests archive, and marks the analysis of analysisID as
+// runAnalysis analyzes an archive, and marks the analysis of analysisID as
 // COMPLETED or FAILED.
 func (r *Runner) runAnalysis(analysisID domain.AnalysisID, archive io.Reader) {
-	result, err := ingest.Archive(r.ctx, archive)
+	result, err := analyze.Archive(r.ctx, archive)
 	if err == nil {
 		err = r.database.CompleteAnalysis(r.ctx, analysisID, result)
 	}

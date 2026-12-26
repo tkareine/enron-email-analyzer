@@ -59,8 +59,8 @@ func RequirePostStartResponseAccepted(t *testing.T, resp *http.Response, filenam
 	if got.Filename != filename {
 		t.Errorf("filename = %q, want %q", got.Filename, filename)
 	}
-	if got.AnalysisState != "INGESTING" {
-		t.Errorf("analysis_state = %q, want INGESTING", got.AnalysisState)
+	if got.AnalysisState != "ANALYZING" {
+		t.Errorf("analysis_state = %q, want ANALYZING", got.AnalysisState)
 	}
 	if loc, want := resp.Header.Get("Location"), "/status?analysis_id="+got.ID; loc != want {
 		t.Errorf("Location = %q, want %q", loc, want)
