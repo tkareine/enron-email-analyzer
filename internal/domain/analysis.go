@@ -14,8 +14,14 @@ func (i AnalysisID) String() string {
 	return uuid.UUID(i).String()
 }
 
-// AnalysisStateCompleted is the state of a successfully finished analysis.
-const AnalysisStateCompleted = "COMPLETED"
+const (
+	// AnalysisStateIngesting is the state of an analysis in progress.
+	AnalysisStateIngesting = "INGESTING"
+	// AnalysisStateCompleted is the state of a successfully finished analysis.
+	AnalysisStateCompleted = "COMPLETED"
+	// AnalysisStateFailed is the state of an analysis finished with an error.
+	AnalysisStateFailed = "FAILED"
+)
 
 type Analysis struct {
 	ID                AnalysisID

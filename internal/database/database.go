@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tkareine/enron-email-analyzer/internal/domain"
+	"github.com/tkareine/enron-email-analyzer/internal/ingest"
 )
 
 //go:embed migrations/*.sql
@@ -49,6 +50,59 @@ func (db *Database) InsertAnalysis(ctx context.Context, filename string) (domain
 		return domain.Analysis{}, fmt.Errorf("insert analysis: %w", err)
 	}
 	return a, nil
+}
+
+// ErrAnalysisNotIngesting means that the analysis to update isn't in the
+// INGESTING state.
+var ErrAnalysisNotIngesting = errors.New("analysis is not ingesting")
+
+// CompleteAnalysis stores the result of the analysis of id, and changes its
+// state from INGESTING to COMPLETED, in one transaction.
+func (db *Database) CompleteAnalysis(ctx context.Context, id domain.AnalysisID, result ingest.Result) error {
+	senders := make([][]any, 0, len(result.CountsBySender))
+	for sender, count := range result.CountsBySender {
+		senders = append(senders, []any{id, sender, count})
+	}
+
+	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx,
+			`update analysis
+			 set analysis_state = $2, messages_processed = $3, messages_skipped = $4, finished_at = now()
+			 where id = $1 and analysis_state = $5`,
+			id, domain.AnalysisStateCompleted, result.MessagesProcessed, result.MessagesSkipped, domain.AnalysisStateIngesting)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrAnalysisNotIngesting
+		}
+		_, err = tx.CopyFrom(ctx,
+			pgx.Identifier{"analysis_sender"},
+			[]string{"analysis_id", "sender", "message_count"},
+			pgx.CopyFromRows(senders))
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("complete analysis: %w", err)
+	}
+	return nil
+}
+
+// FailAnalysis changes the state of the analysis of id from INGESTING to
+// FAILED, with message as its error.
+func (db *Database) FailAnalysis(ctx context.Context, id domain.AnalysisID, message string) error {
+	tag, err := db.pool.Exec(ctx,
+		`update analysis
+		 set analysis_state = $2, error = $3, finished_at = now()
+		 where id = $1 and analysis_state = $4`,
+		id, domain.AnalysisStateFailed, message, domain.AnalysisStateIngesting)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = ErrAnalysisNotIngesting
+	}
+	if err != nil {
+		return fmt.Errorf("fail analysis: %w", err)
+	}
+	return nil
 }
 
 // FindOneAnalysis returns the analysis of id, or ErrAnalysisNotFound if it

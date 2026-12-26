@@ -4,11 +4,18 @@ package job
 import (
 	"context"
 	"io"
+	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/tkareine/enron-email-analyzer/internal/database"
 	"github.com/tkareine/enron-email-analyzer/internal/domain"
+	"github.com/tkareine/enron-email-analyzer/internal/ingest"
 )
+
+// failTimeout limits marking an analysis as FAILED, so that an unavailable
+// database doesn't block shutdown.
+const failTimeout = 10 * time.Second
 
 // Runner runs analysis jobs in the background, at most MaxNumJobs at a
 // time.
@@ -17,6 +24,7 @@ type Runner struct {
 	cancel   context.CancelFunc
 	jobSlots chan struct{}
 	wg       sync.WaitGroup
+	database *database.Database
 }
 
 // Config configures a Runner.
@@ -32,6 +40,7 @@ func NewRunner(ctx context.Context, cfg Config) *Runner {
 	return &Runner{
 		ctx:      ctx,
 		cancel:   cancel,
+		database: cfg.Database,
 		jobSlots: make(chan struct{}, cfg.MaxNumJobs),
 	}
 }
@@ -56,8 +65,28 @@ func (r *Runner) StartAnalysis(release func(), analysisID domain.AnalysisID, arc
 	r.wg.Go(func() {
 		defer release()
 		defer archive.Close()
-		// TODO: ingest the archive, test-first with GET /status.
+		r.runAnalysis(analysisID, archive)
 	})
+}
+
+// runAnalysis ingests archive, and marks the analysis of analysisID as
+// COMPLETED or FAILED.
+func (r *Runner) runAnalysis(analysisID domain.AnalysisID, archive io.Reader) {
+	result, err := ingest.Archive(r.ctx, archive)
+	if err == nil {
+		err = r.database.CompleteAnalysis(r.ctx, analysisID, result)
+	}
+	if err == nil {
+		return
+	}
+	slog.Error("analysis job failed", "analysis_id", analysisID.String(), "error", err)
+
+	// Shutdown cancels r.ctx, but the failure must still be stored.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.ctx), failTimeout)
+	defer cancel()
+	if err := r.database.FailAnalysis(ctx, analysisID, err.Error()); err != nil {
+		slog.Error("mark analysis as failed", "analysis_id", analysisID.String(), "error", err)
+	}
 }
 
 // Shutdown stops the current analysis jobs and waits for them to finish.

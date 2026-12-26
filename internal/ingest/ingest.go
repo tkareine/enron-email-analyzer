@@ -1,0 +1,131 @@
+// Package ingest counts the senders of the messages in an email archive.
+package ingest
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"unicode"
+)
+
+const (
+	// maxMessageReadBytes is the greatest number of bytes to read of a message.
+	maxMessageReadBytes = 64 * 1024
+	// maxFromHeaderBytes is the greatest length of a From header in bytes,
+	// without its line ending.
+	maxFromHeaderBytes = 512
+)
+
+var fromPrefix = []byte("From:")
+
+// Result has the metrics of an ingested archive.
+type Result struct {
+	// MessagesProcessed includes MessagesSkipped.
+	MessagesProcessed int64
+	// MessagesSkipped is the number of messages without a usable sender.
+	MessagesSkipped int64
+	// CountsBySender has the number of messages by sender.
+	CountsBySender map[string]int64
+}
+
+// Archive reads a gzip tar archive in a streaming manner until its end, and
+// returns its metrics. It returns an error if the archive is corrupted, or
+// if ctx is canceled.
+func Archive(ctx context.Context, archive io.Reader) (Result, error) {
+	gz, err := gzip.NewReader(archive)
+	if err != nil {
+		return Result{}, fmt.Errorf("read gzip header: %w", err)
+	}
+	defer gz.Close()
+
+	result := Result{CountsBySender: map[string]int64{}}
+	tr := tar.NewReader(gz)
+	// Reused, because an archive has a great number of messages.
+	buf := bufio.NewReaderSize(nil, maxMessageReadBytes)
+	for {
+		if err := ctx.Err(); err != nil {
+			return Result{}, err
+		}
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return Result{}, fmt.Errorf("read tar entry: %w", err)
+		}
+		if hdr.Typeflag != tar.TypeReg {
+			continue
+		}
+
+		sender, err := readSender(tr, buf)
+		if err != nil {
+			return Result{}, fmt.Errorf("read message: %w", err)
+		}
+		result.MessagesProcessed++
+		if sender == "" {
+			result.MessagesSkipped++
+		} else {
+			result.CountsBySender[sender]++
+		}
+	}
+
+	// The gzip checksum is at the end of the stream, after the last tar
+	// entry.
+	if _, err := io.Copy(io.Discard, gz); err != nil {
+		return Result{}, fmt.Errorf("read end of archive: %w", err)
+	}
+	return result, nil
+}
+
+// readSender returns the sender in the headers of message, or an empty
+// string if the message has no usable sender. The size of buf must be at
+// least maxMessageReadBytes.
+func readSender(message io.Reader, buf *bufio.Reader) (string, error) {
+	limited := &io.LimitedReader{R: message, N: maxMessageReadBytes}
+	buf.Reset(limited)
+	for {
+		line, err := buf.ReadSlice('\n')
+		if err != nil && err != io.EOF && !errors.Is(err, bufio.ErrBufferFull) {
+			return "", err
+		}
+		if err != nil && limited.N <= 0 {
+			return "", nil // The read limit cut the line.
+		}
+		line = bytes.TrimRight(line, "\r\n")
+		if len(line) == 0 {
+			return "", nil // End of headers or message
+		}
+		if len(line) >= len(fromPrefix) && bytes.EqualFold(line[:len(fromPrefix)], fromPrefix) {
+			if len(line) > maxFromHeaderBytes {
+				return "", nil
+			}
+			return normalizeSender(string(line[len(fromPrefix):])), nil
+		}
+		if err != nil {
+			return "", nil
+		}
+	}
+}
+
+// normalizeSender returns the sender in the value of a From header.
+func normalizeSender(value string) string {
+	if _, rest, ok := strings.Cut(value, "<"); ok {
+		if address, _, ok := strings.Cut(rest, ">"); ok {
+			value = address
+		}
+	}
+	// Postgres text rejects invalid UTF-8 and NUL bytes. strings.Map
+	// replaces each invalid UTF-8 byte with unicode.ReplacementChar.
+	return strings.Map(func(r rune) rune {
+		if r == 0 {
+			return unicode.ReplacementChar
+		}
+		return unicode.ToLower(r)
+	}, strings.TrimSpace(value))
+}
