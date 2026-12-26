@@ -49,7 +49,6 @@ test:
 test-unit:
 	go test -race -short -v ./...
 
-
 .PHONY: docker-up
 docker-up:
 	docker compose up --build --detach
