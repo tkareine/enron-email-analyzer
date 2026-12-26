@@ -1,4 +1,4 @@
-package integration
+package job_test
 
 import (
 	"archive/tar"
@@ -8,8 +8,8 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/tkareine/enron-email-analyzer/test/fixture"
-	"github.com/tkareine/enron-email-analyzer/test/support"
+	"github.com/tkareine/enron-email-analyzer/internal/apitest"
+	"github.com/tkareine/enron-email-analyzer/internal/fixture"
 )
 
 func TestAnalyzeArchiveWhenAnalysisSuccess(t *testing.T) {
@@ -123,11 +123,11 @@ func TestAnalyzeArchiveWhenAnalysisSuccess(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env := support.NewTestEnv(t, support.TestEnvOptions{})
+			env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.TarGz(t, tt.files...))
 
 			id := startAnalysis(t, env, fixture.ArchiveFilename)
-			got := support.WaitForAnalysisToFinish(t, env, id)
+			got := apitest.WaitForAnalysisToFinish(t, env, id)
 
 			if got.AnalysisState != "COMPLETED" {
 				t.Errorf("analysis_state = %q, want COMPLETED", got.AnalysisState)
@@ -146,7 +146,7 @@ func TestAnalyzeArchiveWhenAnalysisSuccess(t *testing.T) {
 			}
 
 			// The analysis is now the latest completed one.
-			support.RequireTopSendersResponse(t, support.RequestGetTopSenders(t, env, ""),
+			apitest.RequireTopSendersResponse(t, apitest.RequestGetTopSenders(t, env, ""),
 				fixture.Analysis{ID: id, Filename: fixture.ArchiveFilename}, tt.wantSenders...)
 		})
 	}
@@ -198,14 +198,14 @@ func TestAnalyzeArchiveWhenAnalysisFailureByCorruptedArchive(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env := support.NewTestEnv(t, support.TestEnvOptions{})
+			env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 			previous := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 			env.InsertAnalyses(t, previous)
 			env.InsertAnalysisSenders(t, previous.ID, fixture.SenderOfAnalysis(previous))
 			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, tt.content(t))
 
 			id := startAnalysis(t, env, fixture.ArchiveFilename)
-			got := support.WaitForAnalysisToFinish(t, env, id)
+			got := apitest.WaitForAnalysisToFinish(t, env, id)
 
 			if got.AnalysisState != "FAILED" {
 				t.Errorf("analysis_state = %q, want FAILED", got.AnalysisState)
@@ -219,19 +219,19 @@ func TestAnalyzeArchiveWhenAnalysisFailureByCorruptedArchive(t *testing.T) {
 
 			// The senders counted before the failure aren't available, and
 			// the previous completed analysis stays as the default.
-			support.RequireErrorAnalysisNotCompletedResponse(t,
-				support.RequestGetTopSenders(t, env, "?analysis_id="+id.String()), "FAILED")
-			support.RequireTopSendersResponse(t,
-				support.RequestGetTopSenders(t, env, ""), previous, fixture.SenderOfAnalysis(previous))
+			apitest.RequireErrorAnalysisNotCompletedResponse(t,
+				apitest.RequestGetTopSenders(t, env, "?analysis_id="+id.String()), "FAILED")
+			apitest.RequireTopSendersResponse(t,
+				apitest.RequestGetTopSenders(t, env, ""), previous, fixture.SenderOfAnalysis(previous))
 		})
 	}
 }
 
 // startAnalysis starts an analysis of filename with POST /start, and returns
 // the id of the analysis.
-func startAnalysis(t *testing.T, env *support.TestEnv, filename string) uuid.UUID {
+func startAnalysis(t *testing.T, env *apitest.TestEnv, filename string) uuid.UUID {
 	t.Helper()
-	started := support.RequirePostStartResponseAccepted(t, support.RequestPostStartWithFilename(t, env, filename), filename)
+	started := apitest.RequirePostStartResponseAccepted(t, apitest.RequestPostStartWithFilename(t, env, filename), filename)
 	id, err := uuid.Parse(started.ID)
 	if err != nil {
 		t.Fatalf("uuid.Parse(%q): %v", started.ID, err)

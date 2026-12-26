@@ -1,4 +1,4 @@
-package support
+package apitest
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 
 	"github.com/tkareine/enron-email-analyzer/internal/api"
 	"github.com/tkareine/enron-email-analyzer/internal/database"
+	"github.com/tkareine/enron-email-analyzer/internal/fixture"
 	"github.com/tkareine/enron-email-analyzer/internal/job"
-	"github.com/tkareine/enron-email-analyzer/test/fixture"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )

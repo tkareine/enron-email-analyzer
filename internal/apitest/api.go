@@ -1,4 +1,4 @@
-package support
+package apitest
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/tkareine/enron-email-analyzer/test/fixture"
+	"github.com/tkareine/enron-email-analyzer/internal/fixture"
 )
 
 func MakeRequestBody(t *testing.T, filename string) string {

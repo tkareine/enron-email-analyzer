@@ -1,4 +1,4 @@
-package integration
+package job_test
 
 import (
 	"archive/tar"
@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tkareine/enron-email-analyzer/internal/apitest"
 	"github.com/tkareine/enron-email-analyzer/internal/domain"
-	"github.com/tkareine/enron-email-analyzer/test/fixture"
-	"github.com/tkareine/enron-email-analyzer/test/support"
+	"github.com/tkareine/enron-email-analyzer/internal/fixture"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 )
 
 func TestJobUpdatesMessageCountsDuringAnalysis(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{HeartbeatInterval: everyMessage})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{HeartbeatInterval: everyMessage})
 	analysis, archive := startStreamedAnalysis(t, env)
 
 	archive.writeMessage(t, fixture.Mail("kay.mann@enron.com", "first"))
@@ -36,24 +36,24 @@ func TestJobUpdatesMessageCountsDuringAnalysis(t *testing.T) {
 	waitForMessageCounts(t, env, analysis, 3, 1)
 
 	// The senders counted so far aren't available yet.
-	support.RequireErrorAnalysisNotCompletedResponse(t,
-		support.RequestGetTopSenders(t, env, "?analysis_id="+analysis.ID.String()), "ANALYZING")
+	apitest.RequireErrorAnalysisNotCompletedResponse(t,
+		apitest.RequestGetTopSenders(t, env, "?analysis_id="+analysis.ID.String()), "ANALYZING")
 
 	archive.close(t)
 
-	got := support.WaitForAnalysisToFinish(t, env, analysis.ID)
+	got := apitest.WaitForAnalysisToFinish(t, env, analysis.ID)
 	if got.AnalysisState != "COMPLETED" {
 		t.Errorf("analysis_state = %q, want COMPLETED", got.AnalysisState)
 	}
 	if got.MessagesProcessed != 3 || got.MessagesSkipped != 1 {
 		t.Errorf("messages processed = %d, skipped = %d, want 3 and 1", got.MessagesProcessed, got.MessagesSkipped)
 	}
-	support.RequireTopSendersResponse(t, support.RequestGetTopSenders(t, env, ""), analysis,
+	apitest.RequireTopSendersResponse(t, apitest.RequestGetTopSenders(t, env, ""), analysis,
 		fixture.AnalysisSender{Sender: "kay.mann@enron.com", MessageCount: 2})
 }
 
 func TestJobUpdatesHeartbeatDuringAnalysis(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{HeartbeatInterval: everyMessage})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{HeartbeatInterval: everyMessage})
 	analysis, archive := startStreamedAnalysis(t, env)
 
 	// The second round checks that the job keeps sending heartbeats.
@@ -73,7 +73,7 @@ func TestJobUpdatesHeartbeatDuringAnalysis(t *testing.T) {
 }
 
 func TestJobStopsWhenAnalysisIsStale(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{HeartbeatInterval: everyMessage})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{HeartbeatInterval: everyMessage})
 	analysis, archive := startStreamedAnalysis(t, env)
 	archive.writeMessage(t, fixture.Mail("kay.mann@enron.com", "before"))
 
@@ -119,7 +119,7 @@ type streamedArchive struct {
 
 // startStreamedAnalysis inserts an analysis without processed messages, and
 // starts its job to read the returned archive.
-func startStreamedAnalysis(t *testing.T, env *support.TestEnv) (fixture.Analysis, *streamedArchive) {
+func startStreamedAnalysis(t *testing.T, env *apitest.TestEnv) (fixture.Analysis, *streamedArchive) {
 	t.Helper()
 	analysis := fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt)
 	analysis.MessagesProcessed = 0
@@ -222,9 +222,9 @@ func (a *streamedArchive) withTimeout(t *testing.T, write func() error) error {
 }
 
 // requestAnalysisStatus returns the status of analysis from GET /status.
-func requestAnalysisStatus(t *testing.T, env *support.TestEnv, analysis fixture.Analysis) support.StatusAnalysis {
+func requestAnalysisStatus(t *testing.T, env *apitest.TestEnv, analysis fixture.Analysis) apitest.StatusAnalysis {
 	t.Helper()
-	got := support.RequireGetStatusResponseOK(t, support.RequestGetStatus(t, env, "?analysis_id="+analysis.ID.String()))
+	got := apitest.RequireGetStatusResponseOK(t, apitest.RequestGetStatus(t, env, "?analysis_id="+analysis.ID.String()))
 	if len(got.Analyses) != 1 {
 		t.Fatalf("number of analyses = %d, want 1", len(got.Analyses))
 	}
@@ -233,7 +233,7 @@ func requestAnalysisStatus(t *testing.T, env *support.TestEnv, analysis fixture.
 
 // waitForMessageCounts polls GET /status until analysis has the given
 // message counts, while its state stays ANALYZING.
-func waitForMessageCounts(t *testing.T, env *support.TestEnv, analysis fixture.Analysis, processed, skipped int64) {
+func waitForMessageCounts(t *testing.T, env *apitest.TestEnv, analysis fixture.Analysis, processed, skipped int64) {
 	t.Helper()
 	deadline := time.Now().Add(jobTimeout)
 	for {
@@ -255,7 +255,7 @@ func waitForMessageCounts(t *testing.T, env *support.TestEnv, analysis fixture.A
 // waitForRecentHeartbeat polls the database until the heartbeat of analysis
 // is recent enough for the analysis not to be stale. The heartbeat isn't
 // available from the API.
-func waitForRecentHeartbeat(t *testing.T, env *support.TestEnv, analysis fixture.Analysis) {
+func waitForRecentHeartbeat(t *testing.T, env *apitest.TestEnv, analysis fixture.Analysis) {
 	t.Helper()
 	deadline := time.Now().Add(jobTimeout)
 	for {

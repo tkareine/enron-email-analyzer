@@ -1,8 +1,8 @@
-// Package support sets up integration test suites of the Analyzer API.
+// Package apitest sets up integration test suites of the Analyzer API.
 // Each suite runs the API in-memory with net/http/httptest.Server
 // against a dedicated Postgres server started with Testcontainers. The
 // suites need Docker, and skip themselves when testing.Short() is true.
-package support
+package apitest
 
 import (
 	"context"

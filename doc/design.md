@@ -379,8 +379,10 @@ Because every `Message-ID` is unique, it can't be used to detect duplicates.
 | `cmd/analyzer-api`  | Config, wiring, graceful shutdown                                  |
 | `internal/analyze`  | Analysis: `io.Reader` in, sender counts out                        |
 | `internal/api`      | HTTP handlers and JSON                                             |
+| `internal/apitest`  | Test helpers: integration test setup, API requests, and assertions |
 | `internal/database` | Postgres queries (`pgx`) and embedded migrations                   |
 | `internal/domain`   | Domain types used between internal packages                        |
+| `internal/fixture`  | Test helpers: input data built in-memory                           |
 | `internal/job`      | Run lifecycle: progress, completion, failure, stale analysis sweep |
 
 ## Configuration
@@ -421,14 +423,15 @@ to have a dedicated Postgres server.
 
 The names of logical databases used in tests end with `test`.
 
-Integration tests cover the HTTP endpoints and their responses specified
-in this document.
+Integration tests cover the HTTP endpoints and their responses, and the
+analysis job lifecycle, as specified in this document. They reside beside
+the package they test, in an external test package (such as `api_test`).
 
 Unit tests cover edge cases. Avoid using mocks.
 
 Each integration and unit test gets the input data it needs from a
 function that builds the requested input, in-memory. Functions shared
-among test suites reside in the `test/fixture` package.
+among test suites reside in the `internal/fixture` package.
 
 ## Known limitations
 

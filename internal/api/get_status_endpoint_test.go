@@ -1,4 +1,4 @@
-package integration
+package api_test
 
 import (
 	"encoding/json"
@@ -9,32 +9,32 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/tkareine/enron-email-analyzer/test/fixture"
-	"github.com/tkareine/enron-email-analyzer/test/support"
+	"github.com/tkareine/enron-email-analyzer/internal/apitest"
+	"github.com/tkareine/enron-email-analyzer/internal/fixture"
 )
 
 func TestGetStatusEndpointReturnsEmptyListWithoutAnalyses(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 
-	resp := support.RequestGetStatus(t, env, "")
+	resp := apitest.RequestGetStatus(t, env, "")
 
 	requireResponseStatusAnalyses(t, resp)
 }
 
 func TestGetStatusEndpointReturnsAnalysesInEachState(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	completed := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	failed := fixture.FailedAnalysis(fixture.AnalysisCreatedAt.Add(time.Minute))
 	analyzing := fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt.Add(2 * time.Minute))
 	env.InsertAnalyses(t, completed, failed, analyzing)
 
-	resp := support.RequestGetStatus(t, env, "")
+	resp := apitest.RequestGetStatus(t, env, "")
 
 	requireResponseStatusAnalyses(t, resp, analyzing, failed, completed)
 }
 
 func TestGetStatusEndpointOrdersAnalysesByNewestFirstThenID(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	oldest := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	newest := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt.Add(2 * time.Minute))
 	// Created at the same time, so that only the id orders them.
@@ -54,7 +54,7 @@ func TestGetStatusEndpointOrdersAnalysesByNewestFirstThenID(t *testing.T) {
 	// Neither the insertion order nor its reverse is the expected order.
 	env.InsertAnalyses(t, tied[1], newest, tied[2], oldest, tied[0])
 
-	resp := support.RequestGetStatus(t, env, "")
+	resp := apitest.RequestGetStatus(t, env, "")
 
 	requireResponseStatusAnalyses(t, resp, newest, tied[0], tied[1], tied[2], oldest)
 }
@@ -75,11 +75,11 @@ func TestGetStatusEndpointLimitsNumberOfAnalysesByCount(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env := support.NewTestEnv(t, support.TestEnvOptions{})
+			env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 			analyses := fixture.CompletedAnalyses(tt.numAnalyses, fixture.AnalysisCreatedAt)
 			env.InsertAnalyses(t, analyses...)
 
-			resp := support.RequestGetStatus(t, env, tt.query)
+			resp := apitest.RequestGetStatus(t, env, tt.query)
 
 			slices.Reverse(analyses) // Newest first
 			requireResponseStatusAnalyses(t, resp, analyses[:tt.wantCount]...)
@@ -88,7 +88,7 @@ func TestGetStatusEndpointLimitsNumberOfAnalysesByCount(t *testing.T) {
 }
 
 func TestGetStatusEndpointReturnsOnlyAnalysisOfGivenID(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	analyses := fixture.CompletedAnalyses(3, fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analyses...)
 	// Not the newest nor the oldest one
@@ -104,7 +104,7 @@ func TestGetStatusEndpointReturnsOnlyAnalysisOfGivenID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := support.RequestGetStatus(t, env, tt.query)
+			resp := apitest.RequestGetStatus(t, env, tt.query)
 
 			requireResponseStatusAnalyses(t, resp, want)
 		})
@@ -112,14 +112,14 @@ func TestGetStatusEndpointReturnsOnlyAnalysisOfGivenID(t *testing.T) {
 }
 
 func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
-	startResp := support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename)
-	started := support.RequirePostStartResponseAccepted(t, startResp, fixture.ArchiveFilename)
+	startResp := apitest.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename)
+	started := apitest.RequirePostStartResponseAccepted(t, startResp, fixture.ArchiveFilename)
 
-	resp := support.RequestGet(t, env, startResp.Header.Get("Location"))
+	resp := apitest.RequestGet(t, env, startResp.Header.Get("Location"))
 
-	got := support.RequireGetStatusResponseOK(t, resp)
+	got := apitest.RequireGetStatusResponseOK(t, resp)
 	if len(got.Analyses) != 1 {
 		t.Fatalf("number of analyses = %d, want 1", len(got.Analyses))
 	}
@@ -137,7 +137,7 @@ func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 }
 
 func TestGetStatusEndpointRejectsMalformedParameter(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	// An analysis exists, so that only the request itself is wrong.
 	analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analysis)
@@ -163,21 +163,21 @@ func TestGetStatusEndpointRejectsMalformedParameter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := support.RequestGetStatus(t, env, tt.query)
+			resp := apitest.RequestGetStatus(t, env, tt.query)
 
-			support.RequireResponseError(t, resp, http.StatusBadRequest)
+			apitest.RequireResponseError(t, resp, http.StatusBadRequest)
 		})
 	}
 }
 
 func TestGetStatusEndpointRejectsUnknownAnalysisID(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	// Another analysis exists, which the response must not fall back to.
 	env.InsertAnalyses(t, fixture.CompletedAnalysis(fixture.AnalysisCreatedAt))
 
-	resp := support.RequestGetStatus(t, env, "?analysis_id="+uuid.NewV4().String())
+	resp := apitest.RequestGetStatus(t, env, "?analysis_id="+uuid.NewV4().String())
 
-	support.RequireResponseError(t, resp, http.StatusNotFound)
+	apitest.RequireResponseError(t, resp, http.StatusNotFound)
 }
 
 // requireResponseStatusAnalyses asserts a 200 response having exactly the
@@ -187,9 +187,9 @@ func TestGetStatusEndpointRejectsUnknownAnalysisID(t *testing.T) {
 func requireResponseStatusAnalyses(t *testing.T, resp *http.Response, want ...fixture.Analysis) {
 	t.Helper()
 	var got any
-	support.DecodeJSONResponseOK(t, resp, &got)
+	apitest.DecodeJSONResponseOK(t, resp, &got)
 
-	wantBody := support.GetStatusResponse{Analyses: []support.StatusAnalysis{}}
+	wantBody := apitest.GetStatusResponse{Analyses: []apitest.StatusAnalysis{}}
 	for _, a := range want {
 		wantBody.Analyses = append(wantBody.Analyses, makeStatusAnalysis(a))
 	}
@@ -209,8 +209,8 @@ func requireResponseStatusAnalyses(t *testing.T, resp *http.Response, want ...fi
 
 // makeStatusAnalysis returns the representation of a in the response of
 // GET /status, with timestamps in the UTC timezone.
-func makeStatusAnalysis(a fixture.Analysis) support.StatusAnalysis {
-	s := support.StatusAnalysis{
+func makeStatusAnalysis(a fixture.Analysis) apitest.StatusAnalysis {
+	s := apitest.StatusAnalysis{
 		ID:                a.ID.String(),
 		Filename:          a.Filename,
 		AnalysisState:     a.AnalysisState,

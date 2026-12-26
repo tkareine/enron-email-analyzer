@@ -1,4 +1,4 @@
-package integration
+package api_test
 
 import (
 	"net/http"
@@ -7,12 +7,12 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/tkareine/enron-email-analyzer/test/fixture"
-	"github.com/tkareine/enron-email-analyzer/test/support"
+	"github.com/tkareine/enron-email-analyzer/internal/apitest"
+	"github.com/tkareine/enron-email-analyzer/internal/fixture"
 )
 
 func TestGetTopSendersEndpointOrdersSendersByMessageCountThenSender(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analysis)
 	top := fixture.AnalysisSender{Sender: "kay.mann@enron.com", MessageCount: 16735}
@@ -34,9 +34,9 @@ func TestGetTopSendersEndpointOrdersSendersByMessageCountThenSender(t *testing.T
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := support.RequestGetTopSenders(t, env, tt.query)
+			resp := apitest.RequestGetTopSenders(t, env, tt.query)
 
-			support.RequireTopSendersResponse(t, resp, analysis, tt.want...)
+			apitest.RequireTopSendersResponse(t, resp, analysis, tt.want...)
 		})
 	}
 }
@@ -57,7 +57,7 @@ func TestGetTopSendersEndpointLimitsNumberOfSendersByCount(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env := support.NewTestEnv(t, support.TestEnvOptions{})
+			env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 			analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 			env.InsertAnalyses(t, analysis)
 			senders := fixture.AnalysisSenders(tt.numSenders)
@@ -65,22 +65,22 @@ func TestGetTopSendersEndpointLimitsNumberOfSendersByCount(t *testing.T) {
 			slices.Reverse(inserted) // Bottom sender first
 			env.InsertAnalysisSenders(t, analysis.ID, inserted...)
 
-			resp := support.RequestGetTopSenders(t, env, tt.query)
+			resp := apitest.RequestGetTopSenders(t, env, tt.query)
 
-			support.RequireTopSendersResponse(t, resp, analysis, senders[:tt.wantCount]...)
+			apitest.RequireTopSendersResponse(t, resp, analysis, senders[:tt.wantCount]...)
 		})
 	}
 }
 
 func TestGetTopSendersEndpointReturnsEmptyListWithoutSenders(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	// The analysis skipped every message, or its archive had none.
 	analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analysis)
 
-	resp := support.RequestGetTopSenders(t, env, "")
+	resp := apitest.RequestGetTopSenders(t, env, "")
 
-	support.RequireTopSendersResponse(t, resp, analysis)
+	apitest.RequireTopSendersResponse(t, resp, analysis)
 }
 
 func TestGetTopSendersEndpointDefaultsToLatestCompletedAnalysis(t *testing.T) {
@@ -147,7 +147,7 @@ func TestGetTopSendersEndpointDefaultsToLatestCompletedAnalysis(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env := support.NewTestEnv(t, support.TestEnvOptions{})
+			env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 			env.InsertAnalyses(t, tt.analyses...)
 			for _, a := range tt.analyses {
 				if a.AnalysisState == "COMPLETED" {
@@ -155,15 +155,15 @@ func TestGetTopSendersEndpointDefaultsToLatestCompletedAnalysis(t *testing.T) {
 				}
 			}
 
-			resp := support.RequestGetTopSenders(t, env, "")
+			resp := apitest.RequestGetTopSenders(t, env, "")
 
-			support.RequireTopSendersResponse(t, resp, tt.want, fixture.SenderOfAnalysis(tt.want))
+			apitest.RequireTopSendersResponse(t, resp, tt.want, fixture.SenderOfAnalysis(tt.want))
 		})
 	}
 }
 
 func TestGetTopSendersEndpointReturnsSendersOfGivenAnalysisID(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	analyses := fixture.CompletedAnalyses(3, fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analyses...)
 	// Not the newest nor the oldest one
@@ -187,15 +187,15 @@ func TestGetTopSendersEndpointReturnsSendersOfGivenAnalysisID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := support.RequestGetTopSenders(t, env, tt.query)
+			resp := apitest.RequestGetTopSenders(t, env, tt.query)
 
-			support.RequireTopSendersResponse(t, resp, want, senders[:tt.wantCount]...)
+			apitest.RequireTopSendersResponse(t, resp, want, senders[:tt.wantCount]...)
 		})
 	}
 }
 
 func TestGetTopSendersEndpointRejectsMalformedParameter(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	// A completed analysis exists, so that only the request itself is wrong.
 	analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analysis)
@@ -223,23 +223,23 @@ func TestGetTopSendersEndpointRejectsMalformedParameter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := support.RequestGetTopSenders(t, env, tt.query)
+			resp := apitest.RequestGetTopSenders(t, env, tt.query)
 
-			support.RequireResponseError(t, resp, http.StatusBadRequest)
+			apitest.RequireResponseError(t, resp, http.StatusBadRequest)
 		})
 	}
 }
 
 func TestGetTopSendersEndpointRejectsUnknownAnalysisID(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	// Another analysis exists, which the response must not fall back to.
 	analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analysis)
 	env.InsertAnalysisSenders(t, analysis.ID, fixture.SenderOfAnalysis(analysis))
 
-	resp := support.RequestGetTopSenders(t, env, "?analysis_id="+uuid.NewV4().String())
+	resp := apitest.RequestGetTopSenders(t, env, "?analysis_id="+uuid.NewV4().String())
 
-	support.RequireResponseError(t, resp, http.StatusNotFound)
+	apitest.RequireResponseError(t, resp, http.StatusNotFound)
 }
 
 func TestGetTopSendersEndpointRejectsWithoutCompletedAnalysis(t *testing.T) {
@@ -256,18 +256,18 @@ func TestGetTopSendersEndpointRejectsWithoutCompletedAnalysis(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env := support.NewTestEnv(t, support.TestEnvOptions{})
+			env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 			env.InsertAnalyses(t, tt.analyses...)
 
-			resp := support.RequestGetTopSenders(t, env, "")
+			resp := apitest.RequestGetTopSenders(t, env, "")
 
-			support.RequireResponseError(t, resp, http.StatusNotFound)
+			apitest.RequireResponseError(t, resp, http.StatusNotFound)
 		})
 	}
 }
 
 func TestGetTopSendersEndpointRejectsGivenAnalysisNotCompleted(t *testing.T) {
-	env := support.NewTestEnv(t, support.TestEnvOptions{})
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	// A completed analysis exists, which the response must not fall back to.
 	completed := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	analyzing := fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt)
@@ -277,9 +277,9 @@ func TestGetTopSendersEndpointRejectsGivenAnalysisNotCompleted(t *testing.T) {
 
 	for _, analysis := range []fixture.Analysis{analyzing, failed} {
 		t.Run(analysis.AnalysisState, func(t *testing.T) {
-			resp := support.RequestGetTopSenders(t, env, "?analysis_id="+analysis.ID.String())
+			resp := apitest.RequestGetTopSenders(t, env, "?analysis_id="+analysis.ID.String())
 
-			support.RequireErrorAnalysisNotCompletedResponse(t, resp, analysis.AnalysisState)
+			apitest.RequireErrorAnalysisNotCompletedResponse(t, resp, analysis.AnalysisState)
 		})
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/tkareine/enron-email-analyzer/test/fixture"
+	"github.com/tkareine/enron-email-analyzer/internal/fixture"
 )
 
 func TestReadSender(t *testing.T) {
