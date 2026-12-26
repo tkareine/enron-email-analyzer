@@ -16,6 +16,9 @@ type Config struct {
 	ArchiveDir string
 	Database   *database.Database
 	JobRunner  *job.Runner
+	// IsDatabaseMigrating reports whether the process is still migrating
+	// the database. It's called concurrently.
+	IsDatabaseMigrating func() bool
 }
 
 type handler struct {

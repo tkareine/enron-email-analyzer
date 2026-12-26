@@ -41,6 +41,9 @@ type TestEnvOptions struct {
 	// zero means its default. The sweeper runs only if the test calls
 	// Runner.StartStaleAnalysisSweeper.
 	StaleAnalysisSweepInterval time.Duration
+	// IsDatabaseMigrating is api.Config.IsDatabaseMigrating; nil means that
+	// the database is migrated already.
+	IsDatabaseMigrating func() bool
 }
 
 // NewTestEnv returns a TestEnv, which stops when t finishes. Skips t if
@@ -53,6 +56,9 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 
 	if opts.MaxNumJobs == 0 {
 		opts.MaxNumJobs = 4
+	}
+	if opts.IsDatabaseMigrating == nil {
+		opts.IsDatabaseMigrating = func() bool { return false }
 	}
 
 	if _, err := databaseAdminPool.Exec(t.Context(), "truncate analysis cascade"); err != nil {
@@ -70,9 +76,10 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 	})
 	archiveDir := t.TempDir()
 	server := httptest.NewServer(api.NewHandler(api.Config{
-		ArchiveDir: archiveDir,
-		Database:   db,
-		JobRunner:  jobRunner,
+		ArchiveDir:          archiveDir,
+		Database:            db,
+		JobRunner:           jobRunner,
+		IsDatabaseMigrating: opts.IsDatabaseMigrating,
 	}))
 	server.Client().Timeout = clientTimeout
 
@@ -87,6 +94,32 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 	})
 
 	return &TestEnv{Server: server, ArchiveDir: archiveDir, Runner: jobRunner, DatabaseAdminPool: databaseAdminPool}
+}
+
+// DenyDatabaseAppUser makes the database reject the connections of the
+// Analyzer API, until the test calls AllowDatabaseAppUser or finishes.
+// DatabaseAdminPool keeps working.
+func (env *TestEnv) DenyDatabaseAppUser(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() { env.setDatabaseAppUserLogin(t, "login") })
+	env.setDatabaseAppUserLogin(t, "nologin")
+}
+
+// AllowDatabaseAppUser reverts DenyDatabaseAppUser.
+func (env *TestEnv) AllowDatabaseAppUser(t *testing.T) {
+	t.Helper()
+	env.setDatabaseAppUserLogin(t, "login")
+}
+
+func (env *TestEnv) setDatabaseAppUserLogin(t *testing.T, option string) {
+	t.Helper()
+	// Not t.Context, which is canceled before the cleanup functions run.
+	_, err := env.DatabaseAdminPool.Exec(context.Background(), "alter role "+databaseAppUser+" "+option)
+	if err != nil {
+		t.Fatalf("alter role %s %s: %v", databaseAppUser, option, err)
+	}
+	// The option affects only new connections, so close the current ones.
+	databaseAppPool.Reset()
 }
 
 // CountAnalyses returns the number of rows in the analysis table.

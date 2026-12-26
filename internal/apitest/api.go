@@ -282,3 +282,14 @@ func RequireErrorAnalysisNotCompletedResponse(t *testing.T, resp *http.Response,
 		t.Errorf("body = %s, want analysis_state %q", body, state)
 	}
 }
+
+func RequireHealthResponseOK(t *testing.T, resp *http.Response) {
+	t.Helper()
+	var got any
+	DecodeJSONResponseOK(t, resp, &got)
+
+	want := map[string]any{"status": "ok"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("body = %v, want %v", got, want)
+	}
+}
