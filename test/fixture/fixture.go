@@ -20,6 +20,11 @@ var AnalysisCreatedAt = time.Date(2026, 12, 19, 16, 49, 9, 0, time.UTC)
 type File struct {
 	Name    string
 	Content []byte
+	// Typeflag is the type of the entry; zero means tar.TypeReg, a regular
+	// file.
+	Typeflag byte
+	// Linkname is the target of the entry if it's a link.
+	Linkname string
 }
 
 // Mail returns an email message sent by from.
@@ -41,9 +46,14 @@ func Tar(t testing.TB, files ...File) []byte {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 	for _, f := range files {
+		typeflag := f.Typeflag
+		if typeflag == 0 {
+			typeflag = tar.TypeReg
+		}
 		hdr := &tar.Header{
-			Typeflag: tar.TypeReg,
+			Typeflag: typeflag,
 			Name:     f.Name,
+			Linkname: f.Linkname,
 			Mode:     0o644,
 			Size:     int64(len(f.Content)),
 		}
