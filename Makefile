@@ -2,6 +2,7 @@ SHELL := bash
 
 BIN_DIR := bin
 APP_NAME := analyzer-api
+TEST_HELPER_PACKAGES := internal/(apitest|fixture)
 NODE_CONTAINER_IMAGE := node:26-alpine
 
 .PHONY: help
@@ -9,15 +10,39 @@ help: SHELL := bash
 help:
 	@echo -e "$(subst $(newline),\n,$(usage_text))"
 
+.PHONY: lint
+lint: lint-go lint-md
+
 .PHONY: lint-go
-lint-go:
+lint-go: lint-go-fmt lint-go-vet lint-go-staticcheck lint-go-deps
+
+.PHONY: lint-go-fmt
+lint-go-fmt:
 	@unformatted="$$(gofmt -l .)"; \
 	if [[ -n "$$unformatted" ]]; then \
 	  echo -e "Files not formatted with gofmt (run \`gofmt -w .\`):\n$$unformatted" >&2; \
 	  exit 1; \
 	fi
+
+.PHONY: lint-go-vet
+lint-go-vet:
 	go vet ./...
+
+.PHONY: lint-go-staticcheck
+lint-go-staticcheck:
 	staticcheck ./...
+
+.PHONY: lint-go-deps
+lint-go-deps:
+	@set -euo pipefail; \
+	module="$$(go list -m)"; \
+	packages="$$(go list ./... | { grep -vE "^$$module/$(TEST_HELPER_PACKAGES)$$" || true; })"; \
+	deps="$$(go list -deps $$packages)"; \
+	test_deps="$$(grep -E "^($$module/$(TEST_HELPER_PACKAGES)|testing|github\.com/testcontainers/.*)$$" <<<"$$deps" || true)"; \
+	if [[ -n "$$test_deps" ]]; then \
+	  echo -e "Non-test code depends on test packages:\n$$test_deps" >&2; \
+	  exit 1; \
+	fi
 
 .PHONY: lint-md
 lint-md:
@@ -65,15 +90,20 @@ endef
 define usage_text
 Targets:
 
-  help              Show this guide
+  help                 Show this guide
 
-  lint-go           Run \`gofmt -l\`, \`go vet\`, and \`staticcheck\`
-  lint-md           Run Prettier on Markdown files
-  lint-md-docker    Run Prettier on Markdown files in a Docker container
+  lint                 Run all non-Docker lint targets
+  lint-go              Run all lint-go-* targets
+  lint-go-fmt          Run \`gofmt -l\`
+  lint-go-vet          Run \`go vet\`
+  lint-go-staticcheck  Run \`staticcheck\`
+  lint-go-deps         Check that the app doesn't depend on test packages
+  lint-md              Run Prettier on Markdown files
+  lint-md-docker       Run Prettier on Markdown files in a Docker container
 
-  test              Run all tests
-  test-unit         Run all unit tests
+  test                 Run all tests
+  test-unit            Run all unit tests
 
-  docker-up         Run \`docker compose up\`
-  docker-down       Run \`docker compose down\`
+  docker-up            Run \`docker compose up\`
+  docker-down          Run \`docker compose down\`
 endef
