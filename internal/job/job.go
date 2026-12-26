@@ -3,6 +3,7 @@ package job
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"sync"
@@ -17,14 +18,17 @@ import (
 // database doesn't block shutdown.
 const failTimeout = 10 * time.Second
 
+const defaultHeartbeatInterval = time.Second
+
 // Runner runs analysis jobs in the background, at most MaxNumJobs at a
 // time.
 type Runner struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	jobSlots chan struct{}
-	wg       sync.WaitGroup
-	database *database.Database
+	ctx               context.Context
+	cancel            context.CancelFunc
+	jobSlots          chan struct{}
+	wg                sync.WaitGroup
+	database          *database.Database
+	heartbeatInterval time.Duration
 }
 
 // Config configures a Runner.
@@ -39,12 +43,16 @@ type Config struct {
 // NewRunner returns a Runner. Analysis jobs use ctx, the application's
 // context, not the request's.
 func NewRunner(ctx context.Context, cfg Config) *Runner {
+	if cfg.HeartbeatInterval == 0 {
+		cfg.HeartbeatInterval = defaultHeartbeatInterval
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	return &Runner{
-		ctx:      ctx,
-		cancel:   cancel,
-		database: cfg.Database,
-		jobSlots: make(chan struct{}, cfg.MaxNumJobs),
+		ctx:               ctx,
+		cancel:            cancel,
+		database:          cfg.Database,
+		heartbeatInterval: cfg.HeartbeatInterval,
+		jobSlots:          make(chan struct{}, cfg.MaxNumJobs),
 	}
 }
 
@@ -73,13 +81,18 @@ func (r *Runner) StartAnalysis(release func(), analysisID domain.AnalysisID, arc
 }
 
 // runAnalysis analyzes an archive, and marks the analysis of analysisID as
-// COMPLETED or FAILED.
+// COMPLETED or FAILED. If the analysis has become stale, it's no longer in
+// the ANALYZING state, and the job leaves it as it is.
 func (r *Runner) runAnalysis(analysisID domain.AnalysisID, archive io.Reader) {
-	result, err := analyze.Archive(r.ctx, archive)
+	result, err := analyze.Archive(r.ctx, archive, r.heartbeat(analysisID))
 	if err == nil {
 		err = r.database.CompleteAnalysis(r.ctx, analysisID, result)
 	}
 	if err == nil {
+		return
+	}
+	if errors.Is(err, database.ErrAnalysisNotAnalyzing) {
+		slog.Warn("analysis job stopped as stale", "analysis_id", analysisID.String(), "error", err)
 		return
 	}
 	slog.Error("analysis job failed", "analysis_id", analysisID.String(), "error", err)
@@ -89,6 +102,22 @@ func (r *Runner) runAnalysis(analysisID domain.AnalysisID, archive io.Reader) {
 	defer cancel()
 	if err := r.database.FailAnalysis(ctx, analysisID, err.Error()); err != nil {
 		slog.Error("mark analysis as failed", "analysis_id", analysisID.String(), "error", err)
+	}
+}
+
+// heartbeat returns a function that updates the message counts and the
+// heartbeat of the analysis of analysisID, at most once in the heartbeat
+// interval. The job calls it after each message, in its own goroutine, so
+// that a job stuck reading its archive becomes stale.
+func (r *Runner) heartbeat(analysisID domain.AnalysisID) func(domain.AnalysisResult) error {
+	last := time.Now()
+	return func(result domain.AnalysisResult) error {
+		if time.Since(last) < r.heartbeatInterval {
+			return nil
+		}
+		err := r.database.UpdateAnalysisProgress(r.ctx, analysisID, result.MessagesProcessed, result.MessagesSkipped)
+		last = time.Now()
+		return err
 	}
 }
 

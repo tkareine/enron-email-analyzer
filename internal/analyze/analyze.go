@@ -27,9 +27,10 @@ const (
 var fromPrefix = []byte("From:")
 
 // Archive reads a gzip tar archive in a streaming manner until its end, and
-// returns its metrics. It returns an error if the archive is corrupted, or
-// if ctx is canceled.
-func Archive(ctx context.Context, archive io.Reader) (domain.AnalysisResult, error) {
+// returns its metrics. After each message, it calls onMessage with the
+// metrics so far. It returns an error if the archive is corrupted, if ctx
+// is canceled, or if onMessage returns an error.
+func Archive(ctx context.Context, archive io.Reader, onMessage func(domain.AnalysisResult) error) (domain.AnalysisResult, error) {
 	gz, err := gzip.NewReader(archive)
 	if err != nil {
 		return domain.AnalysisResult{}, fmt.Errorf("read gzip header: %w", err)
@@ -64,6 +65,9 @@ func Archive(ctx context.Context, archive io.Reader) (domain.AnalysisResult, err
 			result.MessagesSkipped++
 		} else {
 			result.CountsBySender[sender]++
+		}
+		if err := onMessage(result); err != nil {
+			return domain.AnalysisResult{}, err
 		}
 	}
 

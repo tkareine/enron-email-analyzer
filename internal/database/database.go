@@ -55,6 +55,24 @@ func (db *Database) InsertAnalysis(ctx context.Context, filename string) (domain
 // ANALYZING state.
 var ErrAnalysisNotAnalyzing = errors.New("analysis is not analyzing")
 
+// UpdateAnalysisProgress updates the message counts and the heartbeat of the
+// analysis of id. It returns ErrAnalysisNotAnalyzing if the analysis isn't
+// in the ANALYZING state.
+func (db *Database) UpdateAnalysisProgress(ctx context.Context, id domain.AnalysisID, messagesProcessed, messagesSkipped int64) error {
+	tag, err := db.pool.Exec(ctx,
+		`update analysis
+		 set messages_processed = $2, messages_skipped = $3, heartbeat_at = now()
+		 where id = $1 and analysis_state = $4`,
+		id, messagesProcessed, messagesSkipped, domain.AnalysisStateAnalyzing)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = ErrAnalysisNotAnalyzing
+	}
+	if err != nil {
+		return fmt.Errorf("update analysis progress: %w", err)
+	}
+	return nil
+}
+
 // CompleteAnalysis stores the result of the analysis of id, and changes its
 // state from ANALYZING to COMPLETED, in one transaction.
 func (db *Database) CompleteAnalysis(ctx context.Context, id domain.AnalysisID, result domain.AnalysisResult) error {
