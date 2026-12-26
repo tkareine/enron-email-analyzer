@@ -94,3 +94,9 @@ func AnalysisSenders(n int) []AnalysisSender {
 	}
 	return senders
 }
+
+// SenderOfAnalysis returns a sender unique to a, so that a response with
+// senders of a wrong analysis is detected.
+func SenderOfAnalysis(a Analysis) AnalysisSender {
+	return AnalysisSender{Sender: a.ID.String() + "@enron.com", MessageCount: 7}
+}

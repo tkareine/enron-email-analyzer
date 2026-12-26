@@ -6,7 +6,6 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/tkareine/enron-email-analyzer/test/fixture"
@@ -128,7 +127,7 @@ func TestAnalyzeArchiveWhenAnalysisSuccess(t *testing.T) {
 			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.TarGz(t, tt.files...))
 
 			id := startAnalysis(t, env, fixture.ArchiveFilename)
-			got := waitForAnalysisToFinish(t, env, id)
+			got := support.WaitForAnalysisToFinish(t, env, id)
 
 			if got.AnalysisState != "COMPLETED" {
 				t.Errorf("analysis_state = %q, want COMPLETED", got.AnalysisState)
@@ -147,7 +146,7 @@ func TestAnalyzeArchiveWhenAnalysisSuccess(t *testing.T) {
 			}
 
 			// The analysis is now the latest completed one.
-			requireTopSendersResponse(t, requestGetTopSenders(t, env, ""),
+			support.RequireTopSendersResponse(t, support.RequestGetTopSenders(t, env, ""),
 				fixture.Analysis{ID: id, Filename: fixture.ArchiveFilename}, tt.wantSenders...)
 		})
 	}
@@ -202,11 +201,11 @@ func TestAnalyzeArchiveWhenAnalysisFailureByCorruptedArchive(t *testing.T) {
 			env := support.NewTestEnv(t, support.TestEnvOptions{})
 			previous := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 			env.InsertAnalyses(t, previous)
-			env.InsertAnalysisSenders(t, previous.ID, senderOfAnalysis(previous))
+			env.InsertAnalysisSenders(t, previous.ID, fixture.SenderOfAnalysis(previous))
 			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, tt.content(t))
 
 			id := startAnalysis(t, env, fixture.ArchiveFilename)
-			got := waitForAnalysisToFinish(t, env, id)
+			got := support.WaitForAnalysisToFinish(t, env, id)
 
 			if got.AnalysisState != "FAILED" {
 				t.Errorf("analysis_state = %q, want FAILED", got.AnalysisState)
@@ -220,10 +219,10 @@ func TestAnalyzeArchiveWhenAnalysisFailureByCorruptedArchive(t *testing.T) {
 
 			// The senders counted before the failure aren't available, and
 			// the previous completed analysis stays as the default.
-			requireErrorAnalysisNotCompletedResponse(t,
-				requestGetTopSenders(t, env, "?analysis_id="+id.String()), "FAILED")
-			requireTopSendersResponse(t,
-				requestGetTopSenders(t, env, ""), previous, senderOfAnalysis(previous))
+			support.RequireErrorAnalysisNotCompletedResponse(t,
+				support.RequestGetTopSenders(t, env, "?analysis_id="+id.String()), "FAILED")
+			support.RequireTopSendersResponse(t,
+				support.RequestGetTopSenders(t, env, ""), previous, fixture.SenderOfAnalysis(previous))
 		})
 	}
 }
@@ -232,31 +231,10 @@ func TestAnalyzeArchiveWhenAnalysisFailureByCorruptedArchive(t *testing.T) {
 // the id of the analysis.
 func startAnalysis(t *testing.T, env *support.TestEnv, filename string) uuid.UUID {
 	t.Helper()
-	started := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, filename), filename)
+	started := support.RequirePostStartResponseAccepted(t, support.RequestPostStartWithFilename(t, env, filename), filename)
 	id, err := uuid.Parse(started.ID)
 	if err != nil {
 		t.Fatalf("uuid.Parse(%q): %v", started.ID, err)
 	}
 	return id
-}
-
-// waitForAnalysisToFinish polls GET /status until the analysis id is no
-// longer in the ANALYZING state, and returns its status.
-func waitForAnalysisToFinish(t *testing.T, env *support.TestEnv, id uuid.UUID) statusAnalysis {
-	t.Helper()
-	const timeout = 5 * time.Second
-	deadline := time.Now().Add(timeout)
-	for {
-		got := requireGetStatusResponseOK(t, requestGetStatus(t, env, "?analysis_id="+id.String()))
-		if len(got.Analyses) != 1 {
-			t.Fatalf("number of analyses = %d, want 1", len(got.Analyses))
-		}
-		if got.Analyses[0].AnalysisState != "ANALYZING" {
-			return got.Analyses[0]
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("analysis_state = ANALYZING for %s after the analysis was accepted, want the job to finish", timeout)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 }

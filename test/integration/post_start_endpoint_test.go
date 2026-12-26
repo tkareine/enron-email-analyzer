@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -21,7 +20,7 @@ func TestPostStartEndpointAcceptsArchive(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 
-	resp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
+	resp := support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 
 	got := support.RequirePostStartResponseAccepted(t, resp, fixture.ArchiveFilename)
 	requireDatabaseAnalysisRow(t, env, got.ID, fixture.ArchiveFilename)
@@ -34,8 +33,8 @@ func TestPostStartEndpointCreatesNewAnalysisForEachRequestOfSameFile(t *testing.
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 
-	first := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, fixture.ArchiveFilename), fixture.ArchiveFilename)
-	second := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, fixture.ArchiveFilename), fixture.ArchiveFilename)
+	first := support.RequirePostStartResponseAccepted(t, support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename), fixture.ArchiveFilename)
+	second := support.RequirePostStartResponseAccepted(t, support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename), fixture.ArchiveFilename)
 
 	if first.ID == second.ID {
 		t.Errorf("both requests got analysis id %s, want distinct ids", first.ID)
@@ -55,7 +54,7 @@ func TestPostStartEndpointAcceptsRelativeSymlinkPointingWithinArchiveDir(t *test
 		t.Fatalf("symlink: %v", err)
 	}
 
-	resp := requestPostStartWithFilename(t, env, link)
+	resp := support.RequestPostStartWithFilename(t, env, link)
 
 	got := support.RequirePostStartResponseAccepted(t, resp, link)
 	requireDatabaseAnalysisRow(t, env, got.ID, link)
@@ -94,7 +93,7 @@ func TestPostStartEndpointRejectsBadRequest(t *testing.T) {
 			// wrong.
 			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 
-			resp := requestPostStart(t, env, tt.contentType, tt.body)
+			resp := support.RequestPostStart(t, env, tt.contentType, tt.body)
 
 			support.RequireResponseError(t, resp, http.StatusBadRequest)
 			requireDatabaseNoAnalyses(t, env)
@@ -190,7 +189,7 @@ func TestPostStartEndpointRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 			env := support.NewTestEnv(t, support.TestEnvOptions{})
 			tt.setup(t, env.ArchiveDir)
 
-			resp := requestPostStartWithFilename(t, env, tt.filename)
+			resp := support.RequestPostStartWithFilename(t, env, tt.filename)
 
 			support.RequireResponseError(t, resp, http.StatusNotFound)
 			requireDatabaseNoAnalyses(t, env)
@@ -226,7 +225,7 @@ func TestPostStartEndpointRejectsFileNotGzipTarArchive(t *testing.T) {
 			env := support.NewTestEnv(t, support.TestEnvOptions{})
 			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, tt.content(t))
 
-			resp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
+			resp := support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 
 			support.RequireResponseError(t, resp, http.StatusUnprocessableEntity)
 			requireDatabaseNoAnalyses(t, env)
@@ -244,7 +243,7 @@ func TestPostStartEndpointRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 		t.Fatal("job.Runner.TryReserve: no free slot in an idle runner")
 	}
 
-	resp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
+	resp := support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 
 	support.RequireResponseError(t, resp, http.StatusServiceUnavailable)
 	requireDatabaseNoAnalyses(t, env)
@@ -252,7 +251,7 @@ func TestPostStartEndpointRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 	// Once the slot is free, the same request is accepted.
 	release()
 
-	resp = requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
+	resp = support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 
 	got := support.RequirePostStartResponseAccepted(t, resp, fixture.ArchiveFilename)
 	requireDatabaseAnalysisRow(t, env, got.ID, fixture.ArchiveFilename)
@@ -262,19 +261,19 @@ func TestPostStartEndpointAcceptsNewAnalysisAfterPreviousJobFinishes(t *testing.
 	env := support.NewTestEnv(t, support.TestEnvOptions{MaxNumJobs: 1})
 	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 
-	first := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, fixture.ArchiveFilename), fixture.ArchiveFilename)
+	first := support.RequirePostStartResponseAccepted(t, support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename), fixture.ArchiveFilename)
 
 	// The first job runs in the background, so the only job slot may still
 	// be occupied for a while.
 	const timeout = 10 * time.Second
 	deadline := time.Now().Add(timeout)
-	resp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
+	resp := support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 	for resp.StatusCode == http.StatusServiceUnavailable {
 		if time.Now().After(deadline) {
 			t.Fatalf("status = %d for %s after the first analysis was accepted, want the finished job to free its slot", resp.StatusCode, timeout)
 		}
 		time.Sleep(10 * time.Millisecond)
-		resp = requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
+		resp = support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 	}
 
 	second := support.RequirePostStartResponseAccepted(t, resp, fixture.ArchiveFilename)
@@ -283,38 +282,6 @@ func TestPostStartEndpointAcceptsNewAnalysisAfterPreviousJobFinishes(t *testing.
 	if n := env.CountAnalyses(t); n != 2 {
 		t.Errorf("analyses in database = %d, want 2", n)
 	}
-}
-
-func requestPostStartWithFilename(t *testing.T, env *support.TestEnv, filename string) *http.Response {
-	return requestPostStart(t, env, "application/json", makeRequestBody(t, filename))
-}
-
-// requestPostStart sends POST /start. An empty contentType omits the
-// Content-Type header.
-func requestPostStart(t *testing.T, env *support.TestEnv, contentType, body string) *http.Response {
-	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.Server.URL+"/start", strings.NewReader(body))
-	if err != nil {
-		t.Fatalf("new request: %v", err)
-	}
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-	resp, err := env.Server.Client().Do(req)
-	if err != nil {
-		t.Fatalf("POST /start: %v", err)
-	}
-	t.Cleanup(func() { _ = resp.Body.Close() })
-	return resp
-}
-
-func makeRequestBody(t *testing.T, filename string) string {
-	t.Helper()
-	b, err := json.Marshal(map[string]string{"filename": filename})
-	if err != nil {
-		t.Fatalf("marshal request body: %v", err)
-	}
-	return string(b)
 }
 
 // requireDatabaseAnalysisRow asserts that the database has the analysis id of

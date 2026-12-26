@@ -13,25 +13,10 @@ import (
 	"github.com/tkareine/enron-email-analyzer/test/support"
 )
 
-type getStatusResponse struct {
-	Analyses []statusAnalysis `json:"analyses"`
-}
-
-type statusAnalysis struct {
-	ID                string  `json:"id"`
-	Filename          string  `json:"filename"`
-	AnalysisState     string  `json:"analysis_state"`
-	MessagesProcessed int64   `json:"messages_processed"`
-	MessagesSkipped   int64   `json:"messages_skipped"`
-	Error             *string `json:"error"`
-	CreatedAt         string  `json:"created_at"`
-	FinishedAt        *string `json:"finished_at"`
-}
-
 func TestGetStatusEndpointReturnsEmptyListWithoutAnalyses(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 
-	resp := requestGetStatus(t, env, "")
+	resp := support.RequestGetStatus(t, env, "")
 
 	requireResponseStatusAnalyses(t, resp)
 }
@@ -43,7 +28,7 @@ func TestGetStatusEndpointReturnsAnalysesInEachState(t *testing.T) {
 	analyzing := fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt.Add(2 * time.Minute))
 	env.InsertAnalyses(t, completed, failed, analyzing)
 
-	resp := requestGetStatus(t, env, "")
+	resp := support.RequestGetStatus(t, env, "")
 
 	requireResponseStatusAnalyses(t, resp, analyzing, failed, completed)
 }
@@ -69,7 +54,7 @@ func TestGetStatusEndpointOrdersAnalysesByNewestFirstThenID(t *testing.T) {
 	// Neither the insertion order nor its reverse is the expected order.
 	env.InsertAnalyses(t, tied[1], newest, tied[2], oldest, tied[0])
 
-	resp := requestGetStatus(t, env, "")
+	resp := support.RequestGetStatus(t, env, "")
 
 	requireResponseStatusAnalyses(t, resp, newest, tied[0], tied[1], tied[2], oldest)
 }
@@ -94,7 +79,7 @@ func TestGetStatusEndpointLimitsNumberOfAnalysesByCount(t *testing.T) {
 			analyses := fixture.CompletedAnalyses(tt.numAnalyses, fixture.AnalysisCreatedAt)
 			env.InsertAnalyses(t, analyses...)
 
-			resp := requestGetStatus(t, env, tt.query)
+			resp := support.RequestGetStatus(t, env, tt.query)
 
 			slices.Reverse(analyses) // Newest first
 			requireResponseStatusAnalyses(t, resp, analyses[:tt.wantCount]...)
@@ -119,7 +104,7 @@ func TestGetStatusEndpointReturnsOnlyAnalysisOfGivenID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := requestGetStatus(t, env, tt.query)
+			resp := support.RequestGetStatus(t, env, tt.query)
 
 			requireResponseStatusAnalyses(t, resp, want)
 		})
@@ -129,12 +114,12 @@ func TestGetStatusEndpointReturnsOnlyAnalysisOfGivenID(t *testing.T) {
 func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
-	startResp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
+	startResp := support.RequestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 	started := support.RequirePostStartResponseAccepted(t, startResp, fixture.ArchiveFilename)
 
 	resp := support.RequestGet(t, env, startResp.Header.Get("Location"))
 
-	got := requireGetStatusResponseOK(t, resp)
+	got := support.RequireGetStatusResponseOK(t, resp)
 	if len(got.Analyses) != 1 {
 		t.Fatalf("number of analyses = %d, want 1", len(got.Analyses))
 	}
@@ -178,7 +163,7 @@ func TestGetStatusEndpointRejectsMalformedParameter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := requestGetStatus(t, env, tt.query)
+			resp := support.RequestGetStatus(t, env, tt.query)
 
 			support.RequireResponseError(t, resp, http.StatusBadRequest)
 		})
@@ -190,23 +175,9 @@ func TestGetStatusEndpointRejectsUnknownAnalysisID(t *testing.T) {
 	// Another analysis exists, which the response must not fall back to.
 	env.InsertAnalyses(t, fixture.CompletedAnalysis(fixture.AnalysisCreatedAt))
 
-	resp := requestGetStatus(t, env, "?analysis_id="+uuid.NewV4().String())
+	resp := support.RequestGetStatus(t, env, "?analysis_id="+uuid.NewV4().String())
 
 	support.RequireResponseError(t, resp, http.StatusNotFound)
-}
-
-// requestGetStatus sends GET /status. A non-empty query starts with "?".
-func requestGetStatus(t *testing.T, env *support.TestEnv, query string) *http.Response {
-	t.Helper()
-	return support.RequestGet(t, env, "/status"+query)
-}
-
-// requireGetStatusResponseOK asserts a 200 response, and returns its body.
-func requireGetStatusResponseOK(t *testing.T, resp *http.Response) getStatusResponse {
-	t.Helper()
-	var got getStatusResponse
-	support.DecodeJSONResponseOK(t, resp, &got)
-	return got
 }
 
 // requireResponseStatusAnalyses asserts a 200 response having exactly the
@@ -218,7 +189,7 @@ func requireResponseStatusAnalyses(t *testing.T, resp *http.Response, want ...fi
 	var got any
 	support.DecodeJSONResponseOK(t, resp, &got)
 
-	wantBody := getStatusResponse{Analyses: []statusAnalysis{}}
+	wantBody := support.GetStatusResponse{Analyses: []support.StatusAnalysis{}}
 	for _, a := range want {
 		wantBody.Analyses = append(wantBody.Analyses, makeStatusAnalysis(a))
 	}
@@ -238,8 +209,8 @@ func requireResponseStatusAnalyses(t *testing.T, resp *http.Response, want ...fi
 
 // makeStatusAnalysis returns the representation of a in the response of
 // GET /status, with timestamps in the UTC timezone.
-func makeStatusAnalysis(a fixture.Analysis) statusAnalysis {
-	s := statusAnalysis{
+func makeStatusAnalysis(a fixture.Analysis) support.StatusAnalysis {
+	s := support.StatusAnalysis{
 		ID:                a.ID.String(),
 		Filename:          a.Filename,
 		AnalysisState:     a.AnalysisState,

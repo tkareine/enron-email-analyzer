@@ -34,6 +34,9 @@ type TestEnv struct {
 type TestEnvOptions struct {
 	// MaxNumJobs is ANALYZER_API_MAX_NUM_JOBS; zero means 4.
 	MaxNumJobs int
+	// HeartbeatInterval is job.Config.HeartbeatInterval; zero means its
+	// default.
+	HeartbeatInterval time.Duration
 }
 
 // NewTestEnv returns a TestEnv, which stops when t finishes. Skips t if
@@ -55,7 +58,11 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 	// The application's context outlives the requests of a test.
 	appCtx, cancelApp := context.WithCancel(context.Background())
 	db := database.New(databaseAppPool)
-	jobRunner := job.NewRunner(appCtx, job.Config{Database: db, MaxNumJobs: opts.MaxNumJobs})
+	jobRunner := job.NewRunner(appCtx, job.Config{
+		Database:          db,
+		MaxNumJobs:        opts.MaxNumJobs,
+		HeartbeatInterval: opts.HeartbeatInterval,
+	})
 	archiveDir := t.TempDir()
 	server := httptest.NewServer(api.NewHandler(api.Config{
 		ArchiveDir: archiveDir,

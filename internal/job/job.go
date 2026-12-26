@@ -31,6 +31,9 @@ type Runner struct {
 type Config struct {
 	Database   *database.Database
 	MaxNumJobs int
+	// HeartbeatInterval is the minimum time between two updates of the
+	// message counts and the heartbeat of an analysis; zero means one second.
+	HeartbeatInterval time.Duration
 }
 
 // NewRunner returns a Runner. Analysis jobs use ctx, the application's

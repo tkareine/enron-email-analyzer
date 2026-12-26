@@ -1,9 +1,7 @@
 package integration
 
 import (
-	"encoding/json"
 	"net/http"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -12,22 +10,6 @@ import (
 	"github.com/tkareine/enron-email-analyzer/test/fixture"
 	"github.com/tkareine/enron-email-analyzer/test/support"
 )
-
-type getTopSendersResponse struct {
-	AnalysisID string      `json:"analysis_id"`
-	Filename   string      `json:"filename"`
-	Senders    []topSender `json:"senders"`
-}
-
-type topSender struct {
-	Sender       string `json:"sender"`
-	MessageCount int64  `json:"message_count"`
-}
-
-type errorAnalysisNotCompletedResponse struct {
-	Error         *string `json:"error"`
-	AnalysisState *string `json:"analysis_state"`
-}
 
 func TestGetTopSendersEndpointOrdersSendersByMessageCountThenSender(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
@@ -52,9 +34,9 @@ func TestGetTopSendersEndpointOrdersSendersByMessageCountThenSender(t *testing.T
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := requestGetTopSenders(t, env, tt.query)
+			resp := support.RequestGetTopSenders(t, env, tt.query)
 
-			requireTopSendersResponse(t, resp, analysis, tt.want...)
+			support.RequireTopSendersResponse(t, resp, analysis, tt.want...)
 		})
 	}
 }
@@ -83,9 +65,9 @@ func TestGetTopSendersEndpointLimitsNumberOfSendersByCount(t *testing.T) {
 			slices.Reverse(inserted) // Bottom sender first
 			env.InsertAnalysisSenders(t, analysis.ID, inserted...)
 
-			resp := requestGetTopSenders(t, env, tt.query)
+			resp := support.RequestGetTopSenders(t, env, tt.query)
 
-			requireTopSendersResponse(t, resp, analysis, senders[:tt.wantCount]...)
+			support.RequireTopSendersResponse(t, resp, analysis, senders[:tt.wantCount]...)
 		})
 	}
 }
@@ -96,9 +78,9 @@ func TestGetTopSendersEndpointReturnsEmptyListWithoutSenders(t *testing.T) {
 	analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analysis)
 
-	resp := requestGetTopSenders(t, env, "")
+	resp := support.RequestGetTopSenders(t, env, "")
 
-	requireTopSendersResponse(t, resp, analysis)
+	support.RequireTopSendersResponse(t, resp, analysis)
 }
 
 func TestGetTopSendersEndpointDefaultsToLatestCompletedAnalysis(t *testing.T) {
@@ -169,13 +151,13 @@ func TestGetTopSendersEndpointDefaultsToLatestCompletedAnalysis(t *testing.T) {
 			env.InsertAnalyses(t, tt.analyses...)
 			for _, a := range tt.analyses {
 				if a.AnalysisState == "COMPLETED" {
-					env.InsertAnalysisSenders(t, a.ID, senderOfAnalysis(a))
+					env.InsertAnalysisSenders(t, a.ID, fixture.SenderOfAnalysis(a))
 				}
 			}
 
-			resp := requestGetTopSenders(t, env, "")
+			resp := support.RequestGetTopSenders(t, env, "")
 
-			requireTopSendersResponse(t, resp, tt.want, senderOfAnalysis(tt.want))
+			support.RequireTopSendersResponse(t, resp, tt.want, fixture.SenderOfAnalysis(tt.want))
 		})
 	}
 }
@@ -205,9 +187,9 @@ func TestGetTopSendersEndpointReturnsSendersOfGivenAnalysisID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := requestGetTopSenders(t, env, tt.query)
+			resp := support.RequestGetTopSenders(t, env, tt.query)
 
-			requireTopSendersResponse(t, resp, want, senders[:tt.wantCount]...)
+			support.RequireTopSendersResponse(t, resp, want, senders[:tt.wantCount]...)
 		})
 	}
 }
@@ -217,7 +199,7 @@ func TestGetTopSendersEndpointRejectsMalformedParameter(t *testing.T) {
 	// A completed analysis exists, so that only the request itself is wrong.
 	analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analysis)
-	env.InsertAnalysisSenders(t, analysis.ID, senderOfAnalysis(analysis))
+	env.InsertAnalysisSenders(t, analysis.ID, fixture.SenderOfAnalysis(analysis))
 
 	tests := []struct {
 		name  string
@@ -241,7 +223,7 @@ func TestGetTopSendersEndpointRejectsMalformedParameter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := requestGetTopSenders(t, env, tt.query)
+			resp := support.RequestGetTopSenders(t, env, tt.query)
 
 			support.RequireResponseError(t, resp, http.StatusBadRequest)
 		})
@@ -253,9 +235,9 @@ func TestGetTopSendersEndpointRejectsUnknownAnalysisID(t *testing.T) {
 	// Another analysis exists, which the response must not fall back to.
 	analysis := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, analysis)
-	env.InsertAnalysisSenders(t, analysis.ID, senderOfAnalysis(analysis))
+	env.InsertAnalysisSenders(t, analysis.ID, fixture.SenderOfAnalysis(analysis))
 
-	resp := requestGetTopSenders(t, env, "?analysis_id="+uuid.NewV4().String())
+	resp := support.RequestGetTopSenders(t, env, "?analysis_id="+uuid.NewV4().String())
 
 	support.RequireResponseError(t, resp, http.StatusNotFound)
 }
@@ -277,7 +259,7 @@ func TestGetTopSendersEndpointRejectsWithoutCompletedAnalysis(t *testing.T) {
 			env := support.NewTestEnv(t, support.TestEnvOptions{})
 			env.InsertAnalyses(t, tt.analyses...)
 
-			resp := requestGetTopSenders(t, env, "")
+			resp := support.RequestGetTopSenders(t, env, "")
 
 			support.RequireResponseError(t, resp, http.StatusNotFound)
 		})
@@ -291,78 +273,13 @@ func TestGetTopSendersEndpointRejectsGivenAnalysisNotCompleted(t *testing.T) {
 	analyzing := fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt)
 	failed := fixture.FailedAnalysis(fixture.AnalysisCreatedAt)
 	env.InsertAnalyses(t, completed, analyzing, failed)
-	env.InsertAnalysisSenders(t, completed.ID, senderOfAnalysis(completed))
+	env.InsertAnalysisSenders(t, completed.ID, fixture.SenderOfAnalysis(completed))
 
 	for _, analysis := range []fixture.Analysis{analyzing, failed} {
 		t.Run(analysis.AnalysisState, func(t *testing.T) {
-			resp := requestGetTopSenders(t, env, "?analysis_id="+analysis.ID.String())
+			resp := support.RequestGetTopSenders(t, env, "?analysis_id="+analysis.ID.String())
 
-			requireErrorAnalysisNotCompletedResponse(t, resp, analysis.AnalysisState)
+			support.RequireErrorAnalysisNotCompletedResponse(t, resp, analysis.AnalysisState)
 		})
-	}
-}
-
-// requestGetTopSenders sends GET /top-senders. A non-empty query starts with
-// "?".
-func requestGetTopSenders(t *testing.T, env *support.TestEnv, query string) *http.Response {
-	t.Helper()
-	return support.RequestGet(t, env, "/top-senders"+query)
-}
-
-// senderOfAnalysis returns a sender unique to a, so that a response with
-// senders of a wrong analysis is detected.
-func senderOfAnalysis(a fixture.Analysis) fixture.AnalysisSender {
-	return fixture.AnalysisSender{Sender: a.ID.String() + "@enron.com", MessageCount: 7}
-}
-
-// requireTopSendersResponse asserts a 200 response for analysis, having
-// exactly the senders of want, in order. It compares the bodies as generic
-// JSON values, so that a null list differs from an empty one.
-func requireTopSendersResponse(t *testing.T, resp *http.Response, analysis fixture.Analysis, want ...fixture.AnalysisSender) {
-	t.Helper()
-	var got any
-	support.DecodeJSONResponseOK(t, resp, &got)
-
-	wantBody := getTopSendersResponse{
-		AnalysisID: analysis.ID.String(),
-		Filename:   analysis.Filename,
-		Senders:    []topSender{},
-	}
-	for _, s := range want {
-		wantBody.Senders = append(wantBody.Senders, topSender{Sender: s.Sender, MessageCount: s.MessageCount})
-	}
-	wantJSON, err := json.Marshal(wantBody)
-	if err != nil {
-		t.Fatalf("marshal wanted body: %v", err)
-	}
-	var wantValue any
-	if err := json.Unmarshal(wantJSON, &wantValue); err != nil {
-		t.Fatalf("decode wanted body: %v", err)
-	}
-
-	if !reflect.DeepEqual(got, wantValue) {
-		t.Errorf("body = %v\nwant %v", got, wantValue)
-	}
-}
-
-// requireErrorAnalysisNotCompletedResponse asserts a 409 response having an error
-// message and the state of the analysis.
-func requireErrorAnalysisNotCompletedResponse(t *testing.T, resp *http.Response, state string) {
-	t.Helper()
-	body := support.ReadResponseBody(t, resp)
-	if resp.StatusCode != http.StatusConflict {
-		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, http.StatusConflict, body)
-	}
-	support.RequireResponseJSONContentType(t, resp)
-
-	var got errorAnalysisNotCompletedResponse
-	if err := json.Unmarshal(body, &got); err != nil {
-		t.Fatalf("decode body %s: %v", body, err)
-	}
-	if got.Error == nil || *got.Error == "" {
-		t.Errorf("body = %s, want a non-empty error field", body)
-	}
-	if got.AnalysisState == nil || *got.AnalysisState != state {
-		t.Errorf("body = %s, want analysis_state %q", body, state)
 	}
 }
