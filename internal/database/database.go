@@ -122,6 +122,27 @@ func (db *Database) FailAnalysis(ctx context.Context, id domain.AnalysisID, mess
 	return nil
 }
 
+// FailStaleAnalyses changes the state of the analyses that haven't had a
+// heartbeat within 30 seconds from ANALYZING to FAILED, and returns their
+// ids. It uses the database clock, so that clock skew between API processes
+// doesn't matter.
+func (db *Database) FailStaleAnalyses(ctx context.Context) ([]domain.AnalysisID, error) {
+	rows, _ := db.pool.Query(ctx,
+		`update analysis
+		 set analysis_state = $1,
+		     error          = 'analysis job stopped sending heartbeats',
+		     finished_at    = now()
+		 where analysis_state = $2
+		   and heartbeat_at < now() - interval '30 seconds'
+		 returning id`,
+		domain.AnalysisStateFailed, domain.AnalysisStateAnalyzing)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[domain.AnalysisID])
+	if err != nil {
+		return nil, fmt.Errorf("fail stale analyses: %w", err)
+	}
+	return ids, nil
+}
+
 // FindOneAnalysis returns the analysis of id, or ErrAnalysisNotFound if it
 // doesn't exist.
 func (db *Database) FindOneAnalysis(ctx context.Context, id domain.AnalysisID) (domain.Analysis, error) {
