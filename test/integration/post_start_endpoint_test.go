@@ -17,16 +17,14 @@ import (
 	"github.com/tkareine/enron-email-analyzer/test/support"
 )
 
-const archiveFilename = "enron_mail_20150507.tar.gz"
-
 func TestPostStartEndpointAcceptsArchive(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
-	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 
-	resp := requestPostStartWithFilename(t, env, archiveFilename)
+	resp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 
-	got := support.RequirePostStartResponseAccepted(t, resp, archiveFilename)
-	requireDatabaseAnalysisRow(t, env, got.ID, archiveFilename)
+	got := support.RequirePostStartResponseAccepted(t, resp, fixture.ArchiveFilename)
+	requireDatabaseAnalysisRow(t, env, got.ID, fixture.ArchiveFilename)
 	if n := env.CountAnalyses(t); n != 1 {
 		t.Errorf("analyses in database = %d, want 1", n)
 	}
@@ -34,16 +32,16 @@ func TestPostStartEndpointAcceptsArchive(t *testing.T) {
 
 func TestPostStartEndpointCreatesNewAnalysisForEachRequestOfSameFile(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
-	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 
-	first := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
-	second := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
+	first := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, fixture.ArchiveFilename), fixture.ArchiveFilename)
+	second := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, fixture.ArchiveFilename), fixture.ArchiveFilename)
 
 	if first.ID == second.ID {
 		t.Errorf("both requests got analysis id %s, want distinct ids", first.ID)
 	}
-	requireDatabaseAnalysisRow(t, env, first.ID, archiveFilename)
-	requireDatabaseAnalysisRow(t, env, second.ID, archiveFilename)
+	requireDatabaseAnalysisRow(t, env, first.ID, fixture.ArchiveFilename)
+	requireDatabaseAnalysisRow(t, env, second.ID, fixture.ArchiveFilename)
 	if n := env.CountAnalyses(t); n != 2 {
 		t.Errorf("analyses in database = %d, want 2", n)
 	}
@@ -51,9 +49,9 @@ func TestPostStartEndpointCreatesNewAnalysisForEachRequestOfSameFile(t *testing.
 
 func TestPostStartEndpointAcceptsRelativeSymlinkPointingWithinArchiveDir(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
-	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 	const link = "latest.tar.gz"
-	if err := os.Symlink(archiveFilename, filepath.Join(env.ArchiveDir, link)); err != nil {
+	if err := os.Symlink(fixture.ArchiveFilename, filepath.Join(env.ArchiveDir, link)); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}
 
@@ -69,24 +67,24 @@ func TestPostStartEndpointRejectsBadRequest(t *testing.T) {
 		contentType string
 		body        string
 	}{
-		{"body is not JSON", "application/json", `filename=` + archiveFilename},
+		{"body is not JSON", "application/json", `filename=` + fixture.ArchiveFilename},
 		{"body is empty", "application/json", ``},
-		{"body is truncated JSON", "application/json", `{"filename": "` + archiveFilename},
-		{"body is a JSON array", "application/json", `["` + archiveFilename + `"]`},
-		{"body has trailing data after the JSON object", "application/json", `{"filename": "` + archiveFilename + `"} trailing`},
-		{"body has two JSON objects", "application/json", `{"filename": "` + archiveFilename + `"}{"filename": "` + archiveFilename + `"}`},
-		{"Content-Type is missing", "", `{"filename": "` + archiveFilename + `"}`},
-		{"Content-Type is not JSON", "text/plain", `{"filename": "` + archiveFilename + `"}`},
+		{"body is truncated JSON", "application/json", `{"filename": "` + fixture.ArchiveFilename},
+		{"body is a JSON array", "application/json", `["` + fixture.ArchiveFilename + `"]`},
+		{"body has trailing data after the JSON object", "application/json", `{"filename": "` + fixture.ArchiveFilename + `"} trailing`},
+		{"body has two JSON objects", "application/json", `{"filename": "` + fixture.ArchiveFilename + `"}{"filename": "` + fixture.ArchiveFilename + `"}`},
+		{"Content-Type is missing", "", `{"filename": "` + fixture.ArchiveFilename + `"}`},
+		{"Content-Type is not JSON", "text/plain", `{"filename": "` + fixture.ArchiveFilename + `"}`},
 		{"filename is missing", "application/json", `{}`},
 		{"filename is null", "application/json", `{"filename": null}`},
 		{"filename is not a string", "application/json", `{"filename": 42}`},
 		{"filename is empty", "application/json", `{"filename": ""}`},
 		{"filename is dot", "application/json", `{"filename": "."}`},
 		{"filename is dot-dot", "application/json", `{"filename": ".."}`},
-		{"filename is a relative path", "application/json", `{"filename": "sub/` + archiveFilename + `"}`},
-		{"filename is a parent path", "application/json", `{"filename": "../` + archiveFilename + `"}`},
+		{"filename is a relative path", "application/json", `{"filename": "sub/` + fixture.ArchiveFilename + `"}`},
+		{"filename is a parent path", "application/json", `{"filename": "../` + fixture.ArchiveFilename + `"}`},
 		{"filename is an absolute path", "application/json", `{"filename": "/etc/passwd"}`},
-		{"filename ends with a path separator", "application/json", `{"filename": "` + archiveFilename + `/"}`},
+		{"filename ends with a path separator", "application/json", `{"filename": "` + fixture.ArchiveFilename + `/"}`},
 	}
 
 	for _, tt := range tests {
@@ -94,7 +92,7 @@ func TestPostStartEndpointRejectsBadRequest(t *testing.T) {
 			env := support.NewTestEnv(t, support.TestEnvOptions{})
 			// A valid archive exists, so that only the request itself is
 			// wrong.
-			fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 
 			resp := requestPostStart(t, env, tt.contentType, tt.body)
 
@@ -112,23 +110,23 @@ func TestPostStartEndpointRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 	}{
 		{
 			name:     "file doesn't exist",
-			filename: archiveFilename,
+			filename: fixture.ArchiveFilename,
 			setup:    func(t *testing.T, archiveDir string) {},
 		},
 		{
 			name:     "file is a directory",
-			filename: archiveFilename,
+			filename: fixture.ArchiveFilename,
 			setup: func(t *testing.T, archiveDir string) {
-				if err := os.Mkdir(filepath.Join(archiveDir, archiveFilename), 0o755); err != nil {
+				if err := os.Mkdir(filepath.Join(archiveDir, fixture.ArchiveFilename), 0o755); err != nil {
 					t.Fatalf("mkdir: %v", err)
 				}
 			},
 		},
 		{
 			name:     "file is a FIFO",
-			filename: archiveFilename,
+			filename: fixture.ArchiveFilename,
 			setup: func(t *testing.T, archiveDir string) {
-				path := filepath.Join(archiveDir, archiveFilename)
+				path := filepath.Join(archiveDir, fixture.ArchiveFilename)
 				if err := syscall.Mkfifo(path, 0o644); err != nil {
 					t.Fatalf("mkfifo: %v", err)
 				}
@@ -144,9 +142,9 @@ func TestPostStartEndpointRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 		},
 		{
 			name:     "file is a dangling relative symlink",
-			filename: archiveFilename,
+			filename: fixture.ArchiveFilename,
 			setup: func(t *testing.T, archiveDir string) {
-				if err := os.Symlink("missing.tar.gz", filepath.Join(archiveDir, archiveFilename)); err != nil {
+				if err := os.Symlink("missing.tar.gz", filepath.Join(archiveDir, fixture.ArchiveFilename)); err != nil {
 					t.Fatalf("symlink: %v", err)
 				}
 			},
@@ -155,7 +153,7 @@ func TestPostStartEndpointRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 			name:     "file is an absolute symlink pointing within archive dir",
 			filename: "latest.tar.gz",
 			setup: func(t *testing.T, archiveDir string) {
-				target := fixture.WriteFile(t, archiveDir, archiveFilename, fixture.SmallArchive(t))
+				target := fixture.WriteFile(t, archiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 				if err := os.Symlink(target, filepath.Join(archiveDir, "latest.tar.gz")); err != nil {
 					t.Fatalf("symlink: %v", err)
 				}
@@ -163,24 +161,24 @@ func TestPostStartEndpointRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 		},
 		{
 			name:     "file is an absolute symlink pointing outside archive dir",
-			filename: archiveFilename,
+			filename: fixture.ArchiveFilename,
 			setup: func(t *testing.T, archiveDir string) {
-				outside := fixture.WriteFile(t, t.TempDir(), archiveFilename, fixture.SmallArchive(t))
-				if err := os.Symlink(outside, filepath.Join(archiveDir, archiveFilename)); err != nil {
+				outside := fixture.WriteFile(t, t.TempDir(), fixture.ArchiveFilename, fixture.SmallArchive(t))
+				if err := os.Symlink(outside, filepath.Join(archiveDir, fixture.ArchiveFilename)); err != nil {
 					t.Fatalf("symlink: %v", err)
 				}
 			},
 		},
 		{
 			name:     "file is a relative symlink pointing outside archive dir",
-			filename: archiveFilename,
+			filename: fixture.ArchiveFilename,
 			setup: func(t *testing.T, archiveDir string) {
-				outside := fixture.WriteFile(t, t.TempDir(), archiveFilename, fixture.SmallArchive(t))
+				outside := fixture.WriteFile(t, t.TempDir(), fixture.ArchiveFilename, fixture.SmallArchive(t))
 				target, err := filepath.Rel(archiveDir, outside)
 				if err != nil {
 					t.Fatalf("relative path: %v", err)
 				}
-				if err := os.Symlink(target, filepath.Join(archiveDir, archiveFilename)); err != nil {
+				if err := os.Symlink(target, filepath.Join(archiveDir, fixture.ArchiveFilename)); err != nil {
 					t.Fatalf("symlink: %v", err)
 				}
 			},
@@ -226,9 +224,9 @@ func TestPostStartEndpointRejectsFileNotGzipTarArchive(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := support.NewTestEnv(t, support.TestEnvOptions{})
-			fixture.WriteFile(t, env.ArchiveDir, archiveFilename, tt.content(t))
+			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, tt.content(t))
 
-			resp := requestPostStartWithFilename(t, env, archiveFilename)
+			resp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 
 			support.RequireResponseError(t, resp, http.StatusUnprocessableEntity)
 			requireDatabaseNoAnalyses(t, env)
@@ -238,7 +236,7 @@ func TestPostStartEndpointRejectsFileNotGzipTarArchive(t *testing.T) {
 
 func TestPostStartEndpointRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{MaxNumJobs: 1})
-	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 
 	// Occupy the only job slot, as a long-running analysis job would.
 	release, ok := env.Runner.TryReserve()
@@ -246,7 +244,7 @@ func TestPostStartEndpointRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 		t.Fatal("job.Runner.TryReserve: no free slot in an idle runner")
 	}
 
-	resp := requestPostStartWithFilename(t, env, archiveFilename)
+	resp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 
 	support.RequireResponseError(t, resp, http.StatusServiceUnavailable)
 	requireDatabaseNoAnalyses(t, env)
@@ -254,34 +252,34 @@ func TestPostStartEndpointRejectsWhenMaxNumJobsIsReached(t *testing.T) {
 	// Once the slot is free, the same request is accepted.
 	release()
 
-	resp = requestPostStartWithFilename(t, env, archiveFilename)
+	resp = requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 
-	got := support.RequirePostStartResponseAccepted(t, resp, archiveFilename)
-	requireDatabaseAnalysisRow(t, env, got.ID, archiveFilename)
+	got := support.RequirePostStartResponseAccepted(t, resp, fixture.ArchiveFilename)
+	requireDatabaseAnalysisRow(t, env, got.ID, fixture.ArchiveFilename)
 }
 
 func TestPostStartEndpointAcceptsNewAnalysisAfterPreviousJobFinishes(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{MaxNumJobs: 1})
-	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
+	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 
-	first := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, archiveFilename), archiveFilename)
+	first := support.RequirePostStartResponseAccepted(t, requestPostStartWithFilename(t, env, fixture.ArchiveFilename), fixture.ArchiveFilename)
 
 	// The first job runs in the background, so the only job slot may still
 	// be occupied for a while.
 	const timeout = 10 * time.Second
 	deadline := time.Now().Add(timeout)
-	resp := requestPostStartWithFilename(t, env, archiveFilename)
+	resp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 	for resp.StatusCode == http.StatusServiceUnavailable {
 		if time.Now().After(deadline) {
 			t.Fatalf("status = %d for %s after the first analysis was accepted, want the finished job to free its slot", resp.StatusCode, timeout)
 		}
 		time.Sleep(10 * time.Millisecond)
-		resp = requestPostStartWithFilename(t, env, archiveFilename)
+		resp = requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
 	}
 
-	second := support.RequirePostStartResponseAccepted(t, resp, archiveFilename)
-	requireDatabaseAnalysisRow(t, env, first.ID, archiveFilename)
-	requireDatabaseAnalysisRow(t, env, second.ID, archiveFilename)
+	second := support.RequirePostStartResponseAccepted(t, resp, fixture.ArchiveFilename)
+	requireDatabaseAnalysisRow(t, env, first.ID, fixture.ArchiveFilename)
+	requireDatabaseAnalysisRow(t, env, second.ID, fixture.ArchiveFilename)
 	if n := env.CountAnalyses(t); n != 2 {
 		t.Errorf("analyses in database = %d, want 2", n)
 	}

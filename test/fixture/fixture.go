@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const ArchiveFilename = "enron_mail_20150507.tar.gz"
+
 var AnalysisCreatedAt = time.Date(2026, 12, 19, 16, 49, 9, 0, time.UTC)
 
 // File is an entry of a tar archive.

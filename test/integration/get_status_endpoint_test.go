@@ -128,9 +128,9 @@ func TestGetStatusEndpointReturnsOnlyAnalysisOfGivenID(t *testing.T) {
 
 func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 	env := support.NewTestEnv(t, support.TestEnvOptions{})
-	fixture.WriteFile(t, env.ArchiveDir, archiveFilename, fixture.SmallArchive(t))
-	startResp := requestPostStartWithFilename(t, env, archiveFilename)
-	started := support.RequirePostStartResponseAccepted(t, startResp, archiveFilename)
+	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
+	startResp := requestPostStartWithFilename(t, env, fixture.ArchiveFilename)
+	started := support.RequirePostStartResponseAccepted(t, startResp, fixture.ArchiveFilename)
 
 	resp := support.RequestGet(t, env, startResp.Header.Get("Location"))
 
@@ -142,8 +142,8 @@ func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 	if analysis.ID != started.ID {
 		t.Errorf("id = %q, want %q", analysis.ID, started.ID)
 	}
-	if analysis.Filename != archiveFilename {
-		t.Errorf("filename = %q, want %q", analysis.Filename, archiveFilename)
+	if analysis.Filename != fixture.ArchiveFilename {
+		t.Errorf("filename = %q, want %q", analysis.Filename, fixture.ArchiveFilename)
 	}
 	// The analysis job may have finished already.
 	if analysis.AnalysisState != "INGESTING" && analysis.AnalysisState != "COMPLETED" {
