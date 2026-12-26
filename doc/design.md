@@ -340,6 +340,9 @@ returning id;
 
 The sweeper logs each returned `id` at warning level.
 
+If a sweep fails because of a database client error, the sweeper logs
+the error and tries again at the next sweep.
+
 Many processes may sweep at the same time. Row locks make sure each
 stale analysis is marked `FAILED` exactly once.
 
