@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/tkareine/enron-email-analyzer/internal/api"
 	"github.com/tkareine/enron-email-analyzer/internal/database"
@@ -105,7 +106,7 @@ func (env *TestEnv) InsertAnalyses(t *testing.T, analyses ...fixture.Analysis) {
 
 // InsertAnalysisSenders inserts senders of the analysis analysisID into the
 // analysis_sender table, in the given order.
-func (env *TestEnv) InsertAnalysisSenders(t *testing.T, analysisID string, senders ...fixture.AnalysisSender) {
+func (env *TestEnv) InsertAnalysisSenders(t *testing.T, analysisID uuid.UUID, senders ...fixture.AnalysisSender) {
 	t.Helper()
 	for _, s := range senders {
 		_, err := env.DatabaseAdminPool.Exec(t.Context(),

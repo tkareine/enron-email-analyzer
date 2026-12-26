@@ -54,11 +54,15 @@ func TestGetStatusEndpointOrdersAnalysesByNewestFirstThenID(t *testing.T) {
 	newest := fixture.CompletedAnalysis(fixture.AnalysisCreatedAt.Add(2 * time.Minute))
 	// Created at the same time, so that only the id orders them.
 	tied := fixture.CompletedAnalyses(3, fixture.AnalysisCreatedAt)
-	for i, id := range []string{
+	for i, idStr := range []string{
 		"11111111-1111-4111-8111-111111111111",
 		"22222222-2222-4222-8222-222222222222",
 		"33333333-3333-4333-8333-333333333333",
 	} {
+		id, err := uuid.Parse(idStr)
+		if err != nil {
+			t.Fatalf("uuid.Parse(%v)", idStr)
+		}
 		tied[i].ID = id
 		tied[i].CreatedAt = fixture.AnalysisCreatedAt.Add(time.Minute)
 	}
@@ -109,8 +113,8 @@ func TestGetStatusEndpointReturnsOnlyAnalysisOfGivenID(t *testing.T) {
 		name  string
 		query string
 	}{
-		{"without count", "?analysis_id=" + want.ID},
-		{"with count", "?analysis_id=" + want.ID + "&count=2"},
+		{"without count", "?analysis_id=" + want.ID.String()},
+		{"with count", "?analysis_id=" + want.ID.String() + "&count=2"},
 	}
 
 	for _, tt := range tests {
@@ -159,8 +163,8 @@ func TestGetStatusEndpointRejectsMalformedParameter(t *testing.T) {
 	}{
 		{"analysis_id is empty", "?analysis_id="},
 		{"analysis_id is not a UUID", "?analysis_id=42"},
-		{"analysis_id is a truncated UUID", "?analysis_id=" + analysis.ID[:35]},
-		{"analysis_id has trailing data", "?analysis_id=" + analysis.ID + "0"},
+		{"analysis_id is a truncated UUID", "?analysis_id=" + analysis.ID.String()[:35]},
+		{"analysis_id has trailing data", "?analysis_id=" + analysis.ID.String() + "0"},
 		{"count is empty", "?count="},
 		{"count is not a number", "?count=ten"},
 		{"count is not an integer", "?count=1.5"},
@@ -169,7 +173,7 @@ func TestGetStatusEndpointRejectsMalformedParameter(t *testing.T) {
 		{"count is zero", "?count=0"},
 		{"count is greater than the maximum", "?count=101"},
 		{"count overflows a 64-bit integer", "?count=9223372036854775808"},
-		{"count is malformed with a valid analysis_id", "?analysis_id=" + analysis.ID + "&count=ten"},
+		{"count is malformed with a valid analysis_id", "?analysis_id=" + analysis.ID.String() + "&count=ten"},
 	}
 
 	for _, tt := range tests {
@@ -236,7 +240,7 @@ func requireResponseStatusAnalyses(t *testing.T, resp *http.Response, want ...fi
 // GET /status, with timestamps in the UTC timezone.
 func makeStatusAnalysis(a fixture.Analysis) statusAnalysis {
 	s := statusAnalysis{
-		ID:                a.ID,
+		ID:                a.ID.String(),
 		Filename:          a.Filename,
 		AnalysisState:     a.AnalysisState,
 		MessagesProcessed: a.MessagesProcessed,
