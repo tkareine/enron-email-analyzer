@@ -193,10 +193,11 @@ successful. If database migration is ongoing, return `503`.
 - **Message:** Every regular file in an archive
 
 - **Sender:** The first `From:` header, using the text inside `<…>` if
-  present, trimmed and lowercased. Invalid UTF-8 and NUL bytes are
-  replaced, because Postgres `text` rejects them. Some sender addresses
-  are damaged in the archives, such as `.ward@enron.com`; they are
-  counted as they appear.
+  present, trimmed and lowercased. Each invalid UTF-8 byte and each NUL
+  byte is replaced with the Unicode replacement character (U+FFFD),
+  because Postgres `text` rejects them. Some sender addresses are
+  damaged in the archives, such as `.ward@enron.com`; they are counted
+  as they appear.
 
 - **Fatal error:** An error that causes the service to crash.
 
