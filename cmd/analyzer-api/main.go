@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -52,12 +51,20 @@ func run() error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
+	if err := database.Migrate(ctx, cfg.adminDatabaseURL); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+
 	pool, err := pgxpool.New(ctx, cfg.appDatabaseURL)
 	if err != nil {
 		return fmt.Errorf("create database pool: %w", err)
 	}
 	// Not closed: Close waits for connections in use, which would block the
 	// exit after a shutdown timeout. The process exits after run anyway.
+
+	if err := pool.Ping(ctx); err != nil {
+		return fmt.Errorf("connect to database: %w", err)
+	}
 
 	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.port))
 	if err != nil {
@@ -68,16 +75,13 @@ func run() error {
 	// The first signal cancels ctx, which stops the analysis jobs at once,
 	// also those started by requests still being served.
 	jobRunner := job.NewRunner(ctx, job.Config{Database: db, MaxNumJobs: cfg.maxNumJobs})
-
-	var isDatabaseMigrating atomic.Bool
-	isDatabaseMigrating.Store(true)
+	jobRunner.StartStaleAnalysisSweeper()
 
 	server := &http.Server{
 		Handler: api.NewHandler(api.Config{
-			ArchiveDir:          cfg.archiveDir,
-			Database:            db,
-			JobRunner:           jobRunner,
-			IsDatabaseMigrating: isDatabaseMigrating.Load,
+			ArchiveDir: cfg.archiveDir,
+			Database:   db,
+			JobRunner:  jobRunner,
 		}),
 		ReadTimeout: readTimeout,
 	}
@@ -85,34 +89,11 @@ func run() error {
 	go func() { serveErr <- server.Serve(listener) }()
 	slog.Info("server started", "address", listener.Addr().String(), "max_num_jobs", cfg.maxNumJobs)
 
-	// The server is running already, so that the health checks respond
-	// during the migration.
-	if err := database.Migrate(ctx, cfg.adminDatabaseURL); err != nil {
-		return stopStartup(ctx, fmt.Errorf("migrate database: %w", err), server, jobRunner)
-	}
-	isDatabaseMigrating.Store(false)
-	slog.Info("database migrated")
-
-	if err := db.Ping(ctx); err != nil {
-		return stopStartup(ctx, err, server, jobRunner)
-	}
-	jobRunner.StartStaleAnalysisSweeper()
-
 	select {
 	case err = <-serveErr:
 		err = fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
 		slog.Info("shutting down")
-	}
-	return errors.Join(err, shutdown(server, jobRunner))
-}
-
-// stopStartup shuts down after err interrupted the startup. A signal,
-// which cancels ctx, isn't an error.
-func stopStartup(ctx context.Context, err error, server *http.Server, jobRunner *job.Runner) error {
-	if ctx.Err() != nil {
-		slog.Info("shutting down")
-		err = nil
 	}
 	return errors.Join(err, shutdown(server, jobRunner))
 }

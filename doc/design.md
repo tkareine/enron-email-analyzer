@@ -185,8 +185,8 @@ Example response:
 Liveness check: `GET /health/live` returns `200` always.
 
 Readiness check: `GET /health/ready` returns `200` if database ping is
-successful. Returns `503` if the ping fails or database migration is
-ongoing.
+successful, and `503` if it fails. The process starts serving HTTP only
+after database migration has finished.
 
 ## Domain terms
 

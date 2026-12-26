@@ -22,13 +22,3 @@ func TestGetHealthLiveEndpointReturnsOKWhenDatabaseIsUnavailable(t *testing.T) {
 
 	apitest.RequireHealthResponseOK(t, resp)
 }
-
-func TestGetHealthLiveEndpointReturnsOKDuringDatabaseMigration(t *testing.T) {
-	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{
-		IsDatabaseMigrating: func() bool { return true },
-	})
-
-	resp := apitest.RequestGet(t, env, "/health/live")
-
-	apitest.RequireHealthResponseOK(t, resp)
-}

@@ -41,9 +41,6 @@ type TestEnvOptions struct {
 	// zero means its default. The sweeper runs only if the test calls
 	// Runner.StartStaleAnalysisSweeper.
 	StaleAnalysisSweepInterval time.Duration
-	// IsDatabaseMigrating is api.Config.IsDatabaseMigrating; nil means that
-	// the database is migrated already.
-	IsDatabaseMigrating func() bool
 }
 
 // NewTestEnv returns a TestEnv, which stops when t finishes. Skips t if
@@ -56,9 +53,6 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 
 	if opts.MaxNumJobs == 0 {
 		opts.MaxNumJobs = 4
-	}
-	if opts.IsDatabaseMigrating == nil {
-		opts.IsDatabaseMigrating = func() bool { return false }
 	}
 
 	if _, err := databaseAdminPool.Exec(t.Context(), "truncate analysis cascade"); err != nil {
@@ -76,10 +70,9 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 	})
 	archiveDir := t.TempDir()
 	server := httptest.NewServer(api.NewHandler(api.Config{
-		ArchiveDir:          archiveDir,
-		Database:            db,
-		JobRunner:           jobRunner,
-		IsDatabaseMigrating: opts.IsDatabaseMigrating,
+		ArchiveDir: archiveDir,
+		Database:   db,
+		JobRunner:  jobRunner,
 	}))
 	server.Client().Timeout = clientTimeout
 
