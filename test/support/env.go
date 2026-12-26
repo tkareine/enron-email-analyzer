@@ -37,6 +37,10 @@ type TestEnvOptions struct {
 	// HeartbeatInterval is job.Config.HeartbeatInterval; zero means its
 	// default.
 	HeartbeatInterval time.Duration
+	// StaleAnalysisSweepInterval is job.Config.StaleAnalysisSweepInterval;
+	// zero means its default. The sweeper runs only if the test calls
+	// Runner.StartStaleAnalysisSweeper.
+	StaleAnalysisSweepInterval time.Duration
 }
 
 // NewTestEnv returns a TestEnv, which stops when t finishes. Skips t if
@@ -59,9 +63,10 @@ func NewTestEnv(t *testing.T, opts TestEnvOptions) *TestEnv {
 	appCtx, cancelApp := context.WithCancel(context.Background())
 	db := database.New(databaseAppPool)
 	jobRunner := job.NewRunner(appCtx, job.Config{
-		Database:          db,
-		MaxNumJobs:        opts.MaxNumJobs,
-		HeartbeatInterval: opts.HeartbeatInterval,
+		Database:                   db,
+		MaxNumJobs:                 opts.MaxNumJobs,
+		HeartbeatInterval:          opts.HeartbeatInterval,
+		StaleAnalysisSweepInterval: opts.StaleAnalysisSweepInterval,
 	})
 	archiveDir := t.TempDir()
 	server := httptest.NewServer(api.NewHandler(api.Config{

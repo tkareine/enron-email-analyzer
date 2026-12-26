@@ -21,14 +21,15 @@ const failTimeout = 10 * time.Second
 const defaultHeartbeatInterval = time.Second
 
 // Runner runs analysis jobs in the background, at most MaxNumJobs at a
-// time.
+// time, and the stale analysis sweeper.
 type Runner struct {
-	ctx               context.Context
-	cancel            context.CancelFunc
-	jobSlots          chan struct{}
-	wg                sync.WaitGroup
-	database          *database.Database
-	heartbeatInterval time.Duration
+	ctx                        context.Context
+	cancel                     context.CancelFunc
+	jobSlots                   chan struct{}
+	wg                         sync.WaitGroup
+	database                   *database.Database
+	heartbeatInterval          time.Duration
+	staleAnalysisSweepInterval time.Duration
 }
 
 // Config configures a Runner.
@@ -38,6 +39,9 @@ type Config struct {
 	// HeartbeatInterval is the minimum time between two updates of the
 	// message counts and the heartbeat of an analysis; zero means one second.
 	HeartbeatInterval time.Duration
+	// StaleAnalysisSweepInterval is the time between two sweeps of stale
+	// analyses, before jitter; zero means 10 seconds.
+	StaleAnalysisSweepInterval time.Duration
 }
 
 // NewRunner returns a Runner. Analysis jobs use ctx, the application's
@@ -46,13 +50,17 @@ func NewRunner(ctx context.Context, cfg Config) *Runner {
 	if cfg.HeartbeatInterval == 0 {
 		cfg.HeartbeatInterval = defaultHeartbeatInterval
 	}
+	if cfg.StaleAnalysisSweepInterval == 0 {
+		cfg.StaleAnalysisSweepInterval = defaultStaleAnalysisSweepInterval
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	return &Runner{
-		ctx:               ctx,
-		cancel:            cancel,
-		database:          cfg.Database,
-		heartbeatInterval: cfg.HeartbeatInterval,
-		jobSlots:          make(chan struct{}, cfg.MaxNumJobs),
+		ctx:                        ctx,
+		cancel:                     cancel,
+		database:                   cfg.Database,
+		heartbeatInterval:          cfg.HeartbeatInterval,
+		staleAnalysisSweepInterval: cfg.StaleAnalysisSweepInterval,
+		jobSlots:                   make(chan struct{}, cfg.MaxNumJobs),
 	}
 }
 
@@ -121,7 +129,8 @@ func (r *Runner) heartbeat(analysisID domain.AnalysisID) func(domain.AnalysisRes
 	}
 }
 
-// Shutdown stops the current analysis jobs and waits for them to finish.
+// Shutdown stops the current analysis jobs and the stale analysis sweeper,
+// and waits for them to finish.
 func (r *Runner) Shutdown(ctx context.Context) error {
 	r.cancel()
 	done := make(chan struct{})
