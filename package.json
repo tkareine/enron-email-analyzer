@@ -5,7 +5,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "lint-prettier": "prettier --check '**/*.{json,md,yaml,yml}'"
+    "lint-prettier": "prettier --no-config --check '**/*.{json,md,yaml,yml}'"
   },
   "devDependencies": {
     "prettier": "^3.10.2"
