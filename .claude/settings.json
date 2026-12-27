@@ -1,7 +1,13 @@
 {
   "permissions": {
     "defaultMode": "plan",
-    "deny": ["Bash(git push)", "Bash(git push *)", "Edit(/.claude/settings*.json)", "Read(.env)", "Read(.env.*)"]
+    "deny": [
+      "Bash(git push)",
+      "Bash(git push *)",
+      "Edit(/.claude/settings*.json)",
+      "Read(.env)",
+      "Read(.env.*)"
+    ]
   },
   "hooks": {
     "PostToolUse": [

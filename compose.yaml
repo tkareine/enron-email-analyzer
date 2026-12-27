@@ -37,7 +37,17 @@ services:
     healthcheck:
       # Over TCP, because the temporary server that runs the init scripts
       # listens only on a Unix socket
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "analyzeradmin", "-d", "analyzerapidb"]
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "analyzeradmin",
+          "-d",
+          "analyzerapidb",
+        ]
       interval: 2s
       timeout: 5s
       retries: 30
