@@ -106,7 +106,7 @@ already being analyzed.
 | Request body is not JSON or `Content-Type: application/json` is missing                     | `400`    |
 | `filename` missing, or not a plain filename                                                 | `400`    |
 | `filename` matches no such regular file in `ANALYZER_API_ARCHIVE_DIR`                       | `404`    |
-| The file indicated by `filename` isn't a gzip tar archive                                   | `422`    |
+| The file indicated by `filename` isn't a gzip tar archive, or the archive has no entries    | `422`    |
 | The number of current analysis jobs is equal to or greater than `ANALYZER_API_MAX_NUM_JOBS` | `503`    |
 
 ### `GET /status[?analysis_id={uuid}&count={n}]`

@@ -197,7 +197,7 @@ func TestPostStartEndpointRejectsFilenameNotMatchingRegularFile(t *testing.T) {
 	}
 }
 
-func TestPostStartEndpointRejectsFileNotGzipTarArchive(t *testing.T) {
+func TestPostStartEndpointRejectsFileNotNonEmptyGzipTarArchive(t *testing.T) {
 	tests := []struct {
 		name    string
 		content func(t *testing.T) []byte
@@ -214,6 +214,9 @@ func TestPostStartEndpointRejectsFileNotGzipTarArchive(t *testing.T) {
 			// A tar header is 512 bytes. Longer content can't be rejected
 			// merely for being too short.
 			return fixture.Gzip(t, fixture.Mail("kay.mann@enron.com", strings.Repeat("x", 1024)))
+		}},
+		{"file is a gzip tar archive without entries", func(t *testing.T) []byte {
+			return fixture.TarGz(t)
 		}},
 		{"file has a truncated gzip header", func(t *testing.T) []byte {
 			return fixture.SmallArchive(t)[:5]
