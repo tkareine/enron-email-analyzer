@@ -8,7 +8,6 @@ NODE_CONTAINER_IMAGE := node:26-alpine
 STATICCHECK_VERSION := v0.8.2
 
 .PHONY: help
-help: SHELL := bash
 help:
 	@echo -e "$(subst $(newline),\n,$(usage_text))"
 
