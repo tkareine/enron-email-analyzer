@@ -1,0 +1,85 @@
+# Reference: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel superseded pull request runs
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-prettier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: make lint-prettier
+
+  lint-go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      STATICCHECK_VERSION: v0.8.2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go install "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK_VERSION"
+      - run: make lint-go
+
+  test:
+    # Integration tests require Docker for Testcontainers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make test
+
+  # Checks that the image builds, and that the app starts, migrates the
+  # database, and connects to it
+  docker-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: make docker-up
+      - name: Wait for the API to be ready
+        # The connection may be refused or reset until the app listens
+        run: |
+          curl \
+            --fail \
+            --silent \
+            --show-error \
+            --max-time 5 \
+            --retry 30 \
+            --retry-delay 1 \
+            --retry-all-errors \
+            http://localhost:8080/health/ready
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs
