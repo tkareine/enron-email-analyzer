@@ -1,10 +1,16 @@
 # Agent instructions
 
+Your answer should include references to sources.
+
 ## Documentation
 
 Don't change files in the [doc](doc) directory without the
 developer's acceptance. Propose the change, explain why it's needed,
 and wait for the developer to accept it before you edit the file.
+
+When documentation and existing code disagree, follow the conventions
+used in the existing code, and in your final reply point out each
+inconsistency you found between the documentation and the code.
 
 ## Testing
 
