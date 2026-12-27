@@ -11,7 +11,7 @@ help:
 	@echo -e "$(subst $(newline),\n,$(usage_text))"
 
 .PHONY: lint
-lint: lint-go lint-md
+lint: lint-go lint-prettier
 
 .PHONY: lint-go
 lint-go: lint-go-fmt lint-go-vet lint-go-staticcheck lint-go-deps
@@ -44,12 +44,12 @@ lint-go-deps:
 	  exit 1; \
 	fi
 
-.PHONY: lint-md
-lint-md:
-	npm run lint-md
+.PHONY: lint-prettier
+lint-prettier:
+	npm run lint-prettier
 
-.PHONY: lint-md-docker
-lint-md-docker:
+.PHONY: lint-prettier-docker
+lint-prettier-docker:
 	docker run \
 	  --rm \
 	  --user "$$(id -u):$$(id -g)" \
@@ -58,7 +58,7 @@ lint-md-docker:
 	  --volume "$(CURDIR):/work" \
 	  --workdir /work \
 	  $(NODE_CONTAINER_IMAGE) \
-	  sh -c 'npm ci --no-audit --no-fund && npm run lint-md'
+	  sh -c 'npm ci --no-audit --no-fund && npm run lint-prettier'
 
 .PHONY: build
 build:
@@ -90,22 +90,22 @@ endef
 define usage_text
 Targets:
 
-  help                 Show this guide
+  help                  Show this guide
 
-  lint                 Run all non-Docker lint targets
-  lint-go              Run all lint-go-* targets
-  lint-go-fmt          Run \`gofmt -l\`
-  lint-go-vet          Run \`go vet\`
-  lint-go-staticcheck  Run \`staticcheck\`
-  lint-go-deps         Check that the app doesn't depend on test packages
-  lint-md              Run Prettier on Markdown files
-  lint-md-docker       Run Prettier on Markdown files in a Docker container
+  lint                  Run all non-Docker lint targets
+  lint-go               Run all lint-go-* targets
+  lint-go-fmt           Run \`gofmt -l\`
+  lint-go-vet           Run \`go vet\`
+  lint-go-staticcheck   Run \`staticcheck\`
+  lint-go-deps          Check that the app doesn't depend on test packages
+  lint-prettier         Run Prettier on Markdown, JSON, and YAML files
+  lint-prettier-docker  Run Prettier on Markdown, JSON, and YAML files in a Docker container
 
-  build                Build the app to \`$(BIN_DIR)/$(APP_NAME)\`
+  build                 Build the app to \`$(BIN_DIR)/$(APP_NAME)\`
 
-  test                 Run all tests
-  test-unit            Run all unit tests
+  test                  Run all tests
+  test-unit             Run all unit tests
 
-  docker-up            Run \`docker compose up\`
-  docker-down          Run \`docker compose down\`
+  docker-up             Run \`docker compose up\`
+  docker-down           Run \`docker compose down\`
 endef
