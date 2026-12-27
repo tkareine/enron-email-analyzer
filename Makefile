@@ -3,7 +3,9 @@ SHELL := bash
 BIN_DIR := bin
 APP_NAME := analyzer-api
 TEST_HELPER_PACKAGES := internal/(apitest|fixture)
+GO_CONTAINER_IMAGE := golang:1.27.5
 NODE_CONTAINER_IMAGE := node:26-alpine
+STATICCHECK_VERSION := v0.8.2
 
 .PHONY: help
 help: SHELL := bash
@@ -43,6 +45,18 @@ lint-go-deps:
 	  echo -e "Non-test code depends on test packages:\n$$test_deps" >&2; \
 	  exit 1; \
 	fi
+
+.PHONY: lint-go-docker
+lint-go-docker:
+	docker run \
+	  --rm \
+	  --user "$$(id -u):$$(id -g)" \
+	  --env GOCACHE=/tmp/.cache/go-build \
+	  --env STATICCHECK_CACHE=/tmp/.cache/staticcheck \
+	  --volume "$(CURDIR):/work" \
+	  --workdir /work \
+	  $(GO_CONTAINER_IMAGE) \
+	  sh -c 'go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) && make lint-go'
 
 .PHONY: lint-prettier
 lint-prettier:
@@ -93,13 +107,14 @@ Targets:
   help                  Show this guide
 
   lint                  Run all non-Docker lint targets
-  lint-go               Run all lint-go-* targets
+  lint-go               Run all non-Docker lint-go-* targets
   lint-go-fmt           Run \`gofmt -l\`
   lint-go-vet           Run \`go vet\`
   lint-go-staticcheck   Run \`staticcheck\`
   lint-go-deps          Check that the app doesn't depend on test packages
+  lint-go-docker        Run lint-go target in a Docker container (slow)
   lint-prettier         Run Prettier on Markdown, JSON, and YAML files
-  lint-prettier-docker  Run Prettier on Markdown, JSON, and YAML files in a Docker container
+  lint-prettier-docker  Run lint-prettier target in a Docker container (slow)
 
   build                 Build the app to \`$(BIN_DIR)/$(APP_NAME)\`
 
