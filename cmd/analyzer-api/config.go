@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"runtime"
 	"strconv"
@@ -15,6 +16,7 @@ type config struct {
 	adminDatabaseURL string
 	appDatabaseURL   string
 	maxNumJobs       int
+	logLevel         slog.Level
 }
 
 // loadConfig reads the configuration from environment variables. The
@@ -34,6 +36,7 @@ func loadConfig() (config, error) {
 		adminDatabaseURL: required("ANALYZER_API_ADMIN_DATABASE_URL"),
 		appDatabaseURL:   required("ANALYZER_API_APP_DATABASE_URL"),
 		maxNumJobs:       runtime.GOMAXPROCS(0),
+		logLevel:         slog.LevelInfo,
 	}
 
 	if value := required("ANALYZER_API_PORT"); value != "" {
@@ -50,6 +53,12 @@ func loadConfig() (config, error) {
 			errs = append(errs, errors.New("ANALYZER_API_MAX_NUM_JOBS must be a positive integer"))
 		}
 		cfg.maxNumJobs = maxNumJobs
+	}
+
+	if value := os.Getenv("ANALYZER_API_LOG_LEVEL"); value != "" {
+		if err := cfg.logLevel.UnmarshalText([]byte(value)); err != nil {
+			errs = append(errs, errors.New("ANALYZER_API_LOG_LEVEL must be one of DEBUG, INFO, WARN, or ERROR"))
+		}
 	}
 
 	if cfg.archiveDir != "" {

@@ -30,11 +30,17 @@ const (
 )
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	setLogLevel(slog.LevelInfo)
 	if err := run(); err != nil {
 		slog.Error("analyzer-api crashed", "error", err)
 		os.Exit(1)
 	}
+}
+
+// setLogLevel makes the default logger write JSON to stdout, starting from
+// the given level.
+func setLogLevel(level slog.Level) {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})))
 }
 
 // run serves the Analyzer API until the process receives SIGTERM or SIGINT.
@@ -50,6 +56,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
+	setLogLevel(cfg.logLevel)
 
 	if err := database.Migrate(ctx, cfg.adminDatabaseURL); err != nil {
 		return fmt.Errorf("migrate database: %w", err)
@@ -84,6 +91,9 @@ func run() error {
 			JobRunner:  jobRunner,
 		}),
 		ReadTimeout: readTimeout,
+		// The default would log at info level, which cfg.logLevel may
+		// filter out. The messages include panics in handlers.
+		ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError),
 	}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.Serve(listener) }()

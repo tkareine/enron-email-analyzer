@@ -285,13 +285,14 @@ Because every `Message-ID` is unique, it can't be used to detect duplicates.
 
 ## Configuration
 
-| Environment variable              | Purpose                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------ |
-| `ANALYZER_API_PORT`               | HTTP port                                                                      |
-| `ANALYZER_API_ARCHIVE_DIR`        | Directory containing archive files, treated as read-only                       |
-| `ANALYZER_API_ADMIN_DATABASE_URL` | Postgres connection string for the `analyzeradmin` user                        |
-| `ANALYZER_API_APP_DATABASE_URL`   | Postgres connection string for the `analyzerapp` user                          |
-| `ANALYZER_API_MAX_NUM_JOBS`       | Maximum number of allowed analysis jobs, per process; defaults to `GOMAXPROCS` |
+| Environment variable              | Purpose                                                                                |
+| --------------------------------- | -------------------------------------------------------------------------------------- |
+| `ANALYZER_API_PORT`               | HTTP port                                                                              |
+| `ANALYZER_API_ARCHIVE_DIR`        | Directory containing archive files, treated as read-only                               |
+| `ANALYZER_API_ADMIN_DATABASE_URL` | Postgres connection string for the `analyzeradmin` user                                |
+| `ANALYZER_API_APP_DATABASE_URL`   | Postgres connection string for the `analyzerapp` user                                  |
+| `ANALYZER_API_MAX_NUM_JOBS`       | Maximum number of allowed analysis jobs, per process; defaults to `GOMAXPROCS`         |
+| `ANALYZER_API_LOG_LEVEL`          | Minimum level of log messages: `DEBUG`, `INFO`, `WARN`, or `ERROR`; defaults to `INFO` |
 
 To read files from `ANALYZER_API_ARCHIVE_DIR`, the Analyzer API rejects
 the following:

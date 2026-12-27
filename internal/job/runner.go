@@ -92,11 +92,18 @@ func (r *Runner) StartAnalysis(release func(), analysisID domain.AnalysisID, arc
 // COMPLETED or FAILED. If the analysis has become stale, it's no longer in
 // the ANALYZING state, and the job leaves it as it is.
 func (r *Runner) runAnalysis(analysisID domain.AnalysisID, archive io.Reader) {
+	slog.Debug("analysis job start", "analysis_id", analysisID.String())
+
 	result, err := analyze.Archive(r.ctx, archive, r.heartbeat(analysisID))
 	if err == nil {
 		err = r.database.CompleteAnalysis(r.ctx, analysisID, result)
 	}
 	if err == nil {
+		slog.Debug(
+			"analysis job complete", "analysis_id", analysisID.String(),
+			"messages_processed", result.MessagesProcessed,
+			"messages_skipped", result.MessagesSkipped,
+		)
 		return
 	}
 	if errors.Is(err, database.ErrAnalysisNotAnalyzing) {
@@ -124,6 +131,11 @@ func (r *Runner) heartbeat(analysisID domain.AnalysisID) func(domain.AnalysisRes
 			return nil
 		}
 		err := r.database.UpdateAnalysisProgress(r.ctx, analysisID, result.MessagesProcessed, result.MessagesSkipped)
+		slog.Debug(
+			"analysis job heartbeat", "analysis_id", analysisID.String(),
+			"messages_processed", result.MessagesProcessed,
+			"messages_skipped", result.MessagesSkipped,
+		)
 		last = time.Now()
 		return err
 	}

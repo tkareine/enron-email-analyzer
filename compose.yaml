@@ -14,8 +14,9 @@ services:
       ANALYZER_API_ARCHIVE_DIR: /archives
       ANALYZER_API_ADMIN_DATABASE_URL: postgres://analyzeradmin:analyzeradmin@postgres:5432/analyzerapidb?sslmode=disable
       ANALYZER_API_APP_DATABASE_URL: postgres://analyzerapp:analyzerapp@postgres:5432/analyzerapidb?sslmode=disable
-      # Uses the default value of the app if empty
+      # Use the default values of the app if empty
       ANALYZER_API_MAX_NUM_JOBS: ${ANALYZER_API_MAX_NUM_JOBS:-}
+      ANALYZER_API_LOG_LEVEL: ${ANALYZER_API_LOG_LEVEL:-}
     ports:
       - "127.0.0.1:${ANALYZER_API_PORT:-8080}:8080"
     volumes:
