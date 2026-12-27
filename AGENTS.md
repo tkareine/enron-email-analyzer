@@ -19,10 +19,11 @@ _Testing_ section of [doc/design.md](doc/design.md).
 
 ### Phase 1: Tests
 
-1. Write automated tests that specify the behavior for the design:
-   endpoints, status codes, response bodies, domain rules, and edge
-   cases. Write no implementation code beyond the minimal stubs the
-   tests need to compile.
+1. Write automated tests that specify the behavior for the design and
+   the [OpenAPI description](doc/openapi-v1.yaml): endpoints, status
+   codes, response bodies, domain rules, and edge cases. Write no
+   implementation code beyond the minimal stubs the tests need to
+   compile.
 2. Run the tests and confirm they fail for the expected reason.
 3. Present the tests to the developer and revise them based on their
    feedback. Repeat until the developer accepts them.

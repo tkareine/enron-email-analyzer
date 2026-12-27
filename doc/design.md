@@ -47,146 +47,43 @@ in-memory, and updating metrics to the database periodically.
 
 ## Analyzer API
 
-JSON content type for requests and responses.
-
-Analyses have [UUIDv4] identifiers.
-
-Timestamps are in [RFC 3339] format, in the UTC timezone.
-
-Responses with errors have a body of the following form: `{"error": "…"}`.
+The [OpenAPI description] is the source of truth for the HTTP API:
+endpoints, parameters, request and response bodies, and status codes.
+This section describes only the behavior behind it.
 
 If an unexpected database client error occurs while handling a request,
-the response is `500`.
+the response is `500`, except in the readiness check.
 
 ### `POST /start`
-
-Required request body:
-
-```json
-{ "filename": "{filename}" }
-```
-
-Starts a background job that analyses the file indicated by the
-`filename` parameter. The parameter names a file directly inside
-`ANALYZER_API_ARCHIVE_DIR`.
-
-The API process accepts the request only if there are less than
-`ANALYZER_API_MAX_NUM_JOBS` analysis jobs currently.
 
 Example request:
 
 ```shell
-curl -X POST -H 'Content-Type: application/json' -d '{"filename": "enron_mail_20150507.tar.gz"}' localhost:8080/start
+curl -X POST -H 'Content-Type: application/json' -d '{"filename": "enron_mail_20150507.tar.gz"}' 'http://localhost:8080/start'
 ```
 
-An accepted job returns `202` response with the header `Location:
-/status?analysis_id={uuid}`. Example response:
+The `filename` parameter names a file directly inside
+`ANALYZER_API_ARCHIVE_DIR`. See the _Configuration_ section for the
+files the API rejects.
 
-```json
-{
-  "id": "57216234-f2c0-4f3d-bc29-df82efe68ade",
-  "filename": "enron_mail_20150507.tar.gz",
-  "analysis_state": "ANALYZING"
-}
-```
+The API opens the file, and checks its gzip header and first tar entry,
+before inserting the row for the analysis. Thus, rejected requests leave
+no state behind. Corruption found later marks the analysis as `FAILED`.
 
-The API opens the file and checks its gzip header and the file is a tar
-archive before inserting the row for the analysis, so rejected requests
-leave no state behind. Corruption found later makes analysis state as
-`FAILED`.
+The API process accepts the request only if it has less than
+`ANALYZER_API_MAX_NUM_JOBS` analysis jobs currently.
 
-Every accepted request creates a new analysis, even for a file that is
-already being analyzed.
+### `GET /status` and `GET /top-senders`
 
-#### Error handling
-
-| Error situation                                                                             | Response |
-| ------------------------------------------------------------------------------------------- | -------- |
-| Any malformed input parameter                                                               | `400`    |
-| Request body is not JSON or `Content-Type: application/json` is missing                     | `400`    |
-| `filename` missing, or not a plain filename                                                 | `400`    |
-| `filename` matches no such regular file in `ANALYZER_API_ARCHIVE_DIR`                       | `404`    |
-| The file indicated by `filename` isn't a gzip tar archive, or the archive has no entries    | `422`    |
-| The number of current analysis jobs is equal to or greater than `ANALYZER_API_MAX_NUM_JOBS` | `503`    |
-
-### `GET /status[?analysis_id={uuid}&count={n}]`
-
-Returns a list of current analysis statuses.
-
-If given `analysis_id`, return the status of that analysis only.
-
-Otherwise, return `count` number of analyses, newest first (`created_at
-DESC, id`). The default value of `count` is 10, maximum 100.
-
-A successful response has `200` code. Example response body:
-
-```json
-{
-  "analyses": [
-    {
-      "id": "57216234-f2c0-4f3d-bc29-df82efe68ade",
-      "filename": "enron_mail_20150507.tar.gz",
-      "analysis_state": "ANALYZING",
-      "messages_processed": 214000,
-      "messages_skipped": 0,
-      "error": null,
-      "created_at": "2026-12-19T16:49:09Z",
-      "finished_at": null
-    }
-  ]
-}
-```
-
-`messages_processed` includes skipped messages, which are those without
-a usable sender. An analysis has finished successfully when its state is
-`COMPLETED`.
-
-#### Error handling
-
-| Error situation                 | Response |
-| ------------------------------- | -------- |
-| Any malformed input parameter   | `400`    |
-| `count` is below 1 or above 100 | `400`    |
-| `analysis_id` not found         | `404`    |
-
-### `GET /top-senders[?analysis_id={analysis_id}&count={count}]`
-
-Returns the top senders of a completed analysis.
-
-If given `analysis_id`, return the metrics of that analysis. Otherwise,
-return metrics of the latest completed analysis (most recent by
-`created_at DESC, id`); this behavior matches `GET /status`.
-
-Response includes the `count` top senders of an analysis. The `count`
-parameter defaults to 10, maximum 100. Ties are ordered by sender.
-
-Example response:
-
-```json
-{
-  "analysis_id": "57216234-f2c0-4f3d-bc29-df82efe68ade",
-  "filename": "enron_mail_20150507.tar.gz",
-  "senders": [{ "sender": "kay.mann@enron.com", "message_count": 16735 }]
-}
-```
-
-#### Error handling
-
-| Situation                                              | Response                                                 |
-| ------------------------------------------------------ | -------------------------------------------------------- |
-| Any malformed input parameter                          | `400`                                                    |
-| `count` is below 1 or above 100                        | `400`                                                    |
-| `analysis_id` not found                                | `404`                                                    |
-| No `analysis_id` given, and no analysis is `COMPLETED` | `404`                                                    |
-| Selected analysis is not `COMPLETED`                   | `409`, including its state in the `analysis_state` field |
+Both endpoints order analyses by `created_at DESC, id`. Thus, the latest
+completed analysis in `GET /top-senders` is the first `COMPLETED` one in
+that order.
 
 ### Health checks
 
-Liveness check: `GET /health/live` returns `200` always.
-
-Readiness check: `GET /health/ready` returns `200` if database ping is
-successful, and `503` if it fails. The process starts serving HTTP only
-after database migration has finished.
+The liveness check doesn't use the database, but the readiness check
+pings it. The process starts serving HTTP only after database migration
+has finished.
 
 ## Domain terms
 
@@ -425,8 +322,9 @@ to have a dedicated Postgres server.
 The names of logical databases used in tests end with `test`.
 
 Integration tests cover the HTTP endpoints and their responses, and the
-analysis job lifecycle, as specified in this document. They reside beside
-the package they test, in an external test package (such as `api_test`).
+analysis job lifecycle, as specified in this document and the [OpenAPI
+description]. They reside beside the package they test, in an external
+test package (such as `api_test`).
 
 Unit tests cover edge cases. Avoid using mocks.
 
@@ -446,7 +344,6 @@ among test suites reside in the `internal/fixture` package.
 [C4 container diagram]: https://c4model.com/diagrams/container
 [Golang]: https://go.dev/doc/
 [Mermaid diagrams syntax reference]: https://mermaid.js.org/intro/syntax-reference.html
+[OpenAPI description]: openapi-v1.yaml
 [PostgreSQL]: https://www.postgresql.org/docs/current/index.html
-[RFC 3339]: https://www.rfc-editor.org/info/rfc3339/
 [Testcontainers for Go]: https://golang.testcontainers.org/
-[UUIDv4]: https://en.wikipedia.org/wiki/Universally_unique_identifier#Version_4_(random)

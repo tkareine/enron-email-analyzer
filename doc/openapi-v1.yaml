@@ -1,0 +1,466 @@
+# Reference: https://spec.openapis.org/oas/v3.1.1.html
+openapi: 3.1.1
+
+info:
+  title: Analyzer API
+  version: 1.0.0
+  summary: Analyzes Enron email archives and reports their top senders.
+  description: |
+    Reads an Enron email archive (`.tar.gz`) in a background job and
+    reports its top senders. Each read is an _analysis_, identified by a
+    UUIDv4.
+
+    Timestamps are in RFC 3339 format, in the UTC timezone.
+
+    Error responses of the operations have a JSON body with an `error`
+    field. Requests that match no operation get a plain text `404` or
+    `405` response.
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Local Docker Compose environment
+
+# API authentication is not implemented
+security: []
+
+tags:
+  - name: analyses
+    description: Starting analyses and reading their results
+  - name: health
+    description: Health checks
+
+paths:
+  /start:
+    post:
+      operationId: startAnalysis
+      tags: [analyses]
+      summary: Start an analysis of an archive
+      description: |
+        Starts a background job that analyzes the given file. Every
+        accepted request creates a new analysis, even for a file that is
+        already being analyzed.
+
+        Before accepting the request, the API checks only the beginning
+        of the file. If the archive turns out to be corrupted later, the
+        analysis gets the state `FAILED`.
+
+        A rejected request creates no analysis.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartRequest"
+      responses:
+        "202":
+          description: The analysis has started.
+          headers:
+            Location:
+              description: Relative URL for the status of the analysis
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /status?analysis_id=57216234-f2c0-4f3d-bc29-df82efe68ade
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StartResponse"
+        "400":
+          description: |
+            The `Content-Type` is not `application/json`, the request body
+            is not a single JSON object, or `filename` is missing or not a
+            plain filename.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: filename must be a plain filename
+        "404":
+          description: |
+            `filename` matches no regular file in the archive directory. A
+            symlink matches only if it's relative and points to a regular
+            file within the directory.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: no such archive file
+        "422":
+          description: |
+            The file is not a gzip tar archive, or the archive has no
+            entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: file is not a gzip tar archive
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          description: |
+            The API process is already running its maximum number of
+            analysis jobs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: too many analysis jobs
+
+  /status:
+    get:
+      operationId: getStatus
+      tags: [analyses]
+      summary: Get the statuses of analyses
+      description: |
+        Returns the analysis of `analysis_id`, if given. Otherwise, returns
+        at most `count` analyses, newest first. Analyses created at the
+        same time are ordered by `id`.
+      parameters:
+        - name: analysis_id
+          in: query
+          description: Return only this analysis
+          schema:
+            $ref: "#/components/schemas/AnalysisId"
+        - name: count
+          in: query
+          description: |
+            Maximum number of analyses to return. Has no effect together
+            with `analysis_id`, but must still be valid.
+          schema:
+            $ref: "#/components/schemas/Count"
+      responses:
+        "200":
+          description: |
+            The analyses. The list is empty if there are no analyses and
+            the request has no `analysis_id`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+        "400":
+          $ref: "#/components/responses/InvalidQuery"
+        "404":
+          description: The analysis of `analysis_id` doesn't exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: no such analysis
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /top-senders:
+    get:
+      operationId: getTopSenders
+      tags: [analyses]
+      summary: Get the top senders of a completed analysis
+      description: |
+        Returns the top senders of the analysis of `analysis_id`, if given.
+        Otherwise, returns those of the latest completed analysis, which is
+        the most recently created one, not the most recently finished.
+      parameters:
+        - name: analysis_id
+          in: query
+          description: Return the top senders of this analysis
+          schema:
+            $ref: "#/components/schemas/AnalysisId"
+        - name: count
+          in: query
+          description: Maximum number of senders to return
+          schema:
+            $ref: "#/components/schemas/Count"
+      responses:
+        "200":
+          description: The top senders of the analysis.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopSendersResponse"
+        "400":
+          $ref: "#/components/responses/InvalidQuery"
+        "404":
+          description: |
+            The analysis of `analysis_id` doesn't exist, or the request has
+            no `analysis_id` and no analysis is completed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                unknownAnalysis:
+                  summary: Unknown analysis_id
+                  value:
+                    error: no such analysis
+                noCompletedAnalysis:
+                  summary: No analysis_id given, and no analysis is completed
+                  value:
+                    error: no completed analysis
+        "409":
+          description: The analysis of `analysis_id` is not completed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisNotCompletedError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /health/live:
+    get:
+      operationId: getHealthLive
+      tags: [health]
+      summary: Check liveness
+      description: Doesn't check the database.
+      responses:
+        "200":
+          description: The API process is serving requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+  /health/ready:
+    get:
+      operationId: getHealthReady
+      tags: [health]
+      summary: Check readiness
+      description: Pings the database.
+      responses:
+        "200":
+          description: The database is available.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: The database is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: database is unavailable
+
+components:
+  responses:
+    InvalidQuery:
+      description: |
+        The query string is malformed, `analysis_id` is not a UUID, or
+        `count` is not an integer between 1 and 100.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            invalidCount:
+              summary: Invalid count
+              value:
+                error: count must be an integer between 1 and 100
+            invalidAnalysisId:
+              summary: Invalid analysis_id
+              value:
+                error: analysis_id must be a UUID
+            malformedQuery:
+              summary: Malformed query string
+              value:
+                error: malformed query string
+    InternalError:
+      description: An unexpected error, such as a database client error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: internal error
+
+  schemas:
+    AnalysisId:
+      type: string
+      format: uuid
+      examples:
+        - 57216234-f2c0-4f3d-bc29-df82efe68ade
+
+    AnalysisState:
+      description: |
+        - `ANALYZING`: the analysis job is in progress
+        - `COMPLETED`: the analysis has finished successfully
+        - `FAILED`: the analysis has stopped because of an error
+      type: string
+      enum: [ANALYZING, COMPLETED, FAILED]
+
+    Count:
+      type: integer
+      minimum: 1
+      maximum: 100
+      default: 10
+
+    Filename:
+      description: Name of a file directly inside the archive directory
+      type: string
+      minLength: 1
+      examples:
+        - enron_mail_20150507.tar.gz
+
+    StartRequest:
+      type: object
+      required: [filename]
+      properties:
+        filename:
+          description: |
+            Name of a file directly inside the archive directory. Paths are
+            rejected.
+          type: string
+          minLength: 1
+          pattern: "^[^/]+$"
+          not:
+            enum: [".", ".."]
+          examples:
+            - enron_mail_20150507.tar.gz
+
+    StartResponse:
+      type: object
+      required: [id, filename, analysis_state]
+      properties:
+        id:
+          $ref: "#/components/schemas/AnalysisId"
+        filename:
+          $ref: "#/components/schemas/Filename"
+        analysis_state:
+          description: A new analysis is always in progress
+          type: string
+          const: ANALYZING
+
+    StatusResponse:
+      type: object
+      required: [analyses]
+      properties:
+        analyses:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Analysis"
+
+    Analysis:
+      type: object
+      required:
+        - id
+        - filename
+        - analysis_state
+        - messages_processed
+        - messages_skipped
+        - error
+        - created_at
+        - finished_at
+      properties:
+        id:
+          $ref: "#/components/schemas/AnalysisId"
+        filename:
+          $ref: "#/components/schemas/Filename"
+        analysis_state:
+          $ref: "#/components/schemas/AnalysisState"
+        messages_processed:
+          description: |
+            Number of messages processed, including skipped ones. Updated
+            about once a second during the analysis.
+          type: integer
+          format: int64
+          minimum: 0
+          examples: [214000]
+        messages_skipped:
+          description: Number of messages without a usable sender
+          type: integer
+          format: int64
+          minimum: 0
+          examples: [0]
+        error:
+          description: |
+            Reason of the failure, or `null` if the state is not `FAILED`
+          type: ["string", "null"]
+          minLength: 1
+          examples: [null]
+        created_at:
+          type: string
+          format: date-time
+          examples: ["2026-12-19T16:49:09Z"]
+        finished_at:
+          description: |
+            Time of completion or failure, or `null` if the state is
+            `ANALYZING`
+          type: ["string", "null"]
+          format: date-time
+          examples: [null]
+
+    TopSendersResponse:
+      type: object
+      required: [analysis_id, filename, senders]
+      properties:
+        analysis_id:
+          $ref: "#/components/schemas/AnalysisId"
+        filename:
+          $ref: "#/components/schemas/Filename"
+        senders:
+          description: |
+            Senders with the most messages first. Senders with the same
+            number of messages are ordered by `sender`. The list is empty
+            if no message had a usable sender.
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/TopSender"
+
+    TopSender:
+      type: object
+      required: [sender, message_count]
+      properties:
+        sender:
+          description: |
+            Sender in the first `From:` header of a message, trimmed and
+            lowercased. May be a damaged address, because senders are
+            counted as they appear in the archive.
+          type: string
+          minLength: 1
+          examples: [kay.mann@enron.com]
+        message_count:
+          type: integer
+          format: int64
+          minimum: 1
+          examples: [16735]
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          description: Human-readable error message
+          type: string
+          minLength: 1
+
+    AnalysisNotCompletedError:
+      type: object
+      required: [error, analysis_state]
+      properties:
+        error:
+          description: Human-readable error message
+          type: string
+          minLength: 1
+          examples: [analysis is not completed]
+        analysis_state:
+          description: Current state of the analysis
+          type: string
+          enum: [ANALYZING, FAILED]
