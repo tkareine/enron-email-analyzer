@@ -31,7 +31,7 @@ func NewHandler(cfg Config) http.Handler {
 	mux.HandleFunc("GET /top-senders", h.getTopSendersEndpoint)
 	mux.HandleFunc("GET /health/live", h.getHealthLiveEndpoint)
 	mux.HandleFunc("GET /health/ready", h.getHealthReadyEndpoint)
-	return mux
+	return logAccess(mux)
 }
 
 type errorResponse struct {
