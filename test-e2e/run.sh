@@ -9,7 +9,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-readonly ARCHIVE=e2e-test-re-archive-v1.tar.gz
+readonly ARCHIVE=test-e2e-re-archive-v1.tar.gz
 readonly ANALYSIS_TIMEOUT_SECS=30
 
 # Set the project name explicitly, because the COMPOSE_PROJECT_NAME
@@ -17,9 +17,9 @@ readonly ANALYSIS_TIMEOUT_SECS=30
 # and the cleanup could then remove the containers of another project.
 do_docker_compose() {
     docker compose \
-        --project-name enron-email-analyzer-e2e-test \
+        --project-name enron-email-analyzer-test-e2e \
         --file compose.yaml \
-        --file e2e-test/compose.e2e-test.yaml \
+        --file test-e2e/compose.yaml \
         "$@"
 }
 

@@ -114,15 +114,18 @@ lint-shellcheck-docker:
 build:
 	go build -o $(BIN_DIR)/$(APP_NAME) ./cmd/$(APP_NAME)
 
-# Unit and integration tests (integration tests need Docker for Testcontainers)
 .PHONY: test
 test:
 	go test -race -v ./...
 
-# Unit tests only: integration tests skip themselves when testing.Short() is true
+# Integration tests skip themselves when testing.Short() is true
 .PHONY: test-unit
 test-unit:
 	go test -race -short -v ./...
+
+.PHONY: test-e2e
+test-e2e:
+	test-e2e/run.sh
 
 .PHONY: docker-up
 docker-up:
@@ -158,8 +161,9 @@ Targets:
 
   build                    Build the app to \`$(BIN_DIR)/$(APP_NAME)\`
 
-  test                     Run all tests
-  test-unit                Run all unit tests
+  test                     Run unit and integration tests
+  test-unit                Run unit tests
+  test-e2e                 Run end-to-end tests
 
   docker-up                Run \`docker compose up\`
   docker-down              Run \`docker compose down\`

@@ -66,11 +66,11 @@ jobs:
           go-version-file: go.mod
       - run: make test
 
-  e2e-test:
+  test-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: ./e2e-test/e2e-test.sh
+      - run: make test-e2e

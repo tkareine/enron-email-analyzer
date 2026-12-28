@@ -2,7 +2,7 @@
 # database, and can run at the same time as the local environment.
 #
 # Reference: https://docs.docker.com/reference/compose-file/merge/
-name: enron-email-analyzer-e2e-test
+name: enron-email-analyzer-test-e2e
 
 services:
   analyzer-api:
