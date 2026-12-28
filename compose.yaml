@@ -18,7 +18,7 @@ services:
       ANALYZER_API_MAX_NUM_JOBS: ${ANALYZER_API_MAX_NUM_JOBS:-}
       ANALYZER_API_LOG_LEVEL: ${ANALYZER_API_LOG_LEVEL:-}
     ports:
-      - "127.0.0.1:${ANALYZER_API_PORT:-8080}:8080"
+      - "127.0.0.1:8080-8081:8080"
     volumes:
       - ./archives:/archives:ro
     # Longer than the app's own shutdown timeout of 30 seconds
