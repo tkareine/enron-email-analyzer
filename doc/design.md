@@ -318,8 +318,8 @@ the following:
   mounted read-only as `ANALYZER_API_ARCHIVE_DIR`, and Postgres data
   directory in `appdata/postgres`.
 
-- **Cloud:** small non-root image and JSON logs to stdout. Every replica needs
-  access to the same `ANALYZER_API_ARCHIVE_DIR`.
+- **Cloud:** small non-root image and JSON logs to stdout. Every replica
+  needs access to the same `ANALYZER_API_ARCHIVE_DIR`.
 
 ## Testing
 
@@ -339,6 +339,15 @@ Unit tests cover edge cases. Avoid using mocks.
 Each integration and unit test gets the input data it needs from a
 function that builds the requested input, in-memory. Functions shared
 among test suites reside in the `internal/fixture` package.
+
+An end-to-end test covers the happy path of the following workflow:
+
+1. start analysis (`POST /start`)
+2. get analysis status until the analysis is completed (`GET /status`)
+3. get top-senders (`GET /top-senders`)
+
+The end-to-end test runs the Docker Compose environment with a temporary
+database, using a small archive in `archives/`.
 
 ## Known limitations
 

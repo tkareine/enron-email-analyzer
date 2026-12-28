@@ -1,5 +1,6 @@
 /.env.sh
 /appdata/
-/archives/
+/archives/**
+!/archives/e2e-test-*.tar.gz
 /bin/
 /node_modules/
