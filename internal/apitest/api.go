@@ -60,6 +60,18 @@ func RequestPostStartWithFilename(t *testing.T, env *TestEnv, filename string) *
 	return RequestPostStart(t, env, "application/json", MakeRequestBody(t, filename))
 }
 
+// StartAnalysis starts an analysis of filename with POST /start, and returns
+// the id of the analysis.
+func StartAnalysis(t *testing.T, env *TestEnv, filename string) uuid.UUID {
+	t.Helper()
+	started := RequirePostStartResponseAccepted(t, RequestPostStartWithFilename(t, env, filename), filename)
+	id, err := uuid.Parse(started.ID)
+	if err != nil {
+		t.Fatalf("uuid.Parse(%q): %v", started.ID, err)
+	}
+	return id
+}
+
 // StartResponse is the body of an accepted POST /start response.
 type StartResponse struct {
 	ID            string `json:"id"`

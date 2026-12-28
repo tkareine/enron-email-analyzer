@@ -6,7 +6,6 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
-	"uuid"
 
 	"github.com/tkareine/enron-email-analyzer/internal/apitest"
 	"github.com/tkareine/enron-email-analyzer/internal/fixture"
@@ -126,7 +125,7 @@ func TestAnalyzeArchiveWhenAnalysisSuccess(t *testing.T) {
 			env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.TarGz(t, tt.files...))
 
-			id := startAnalysis(t, env, fixture.ArchiveFilename)
+			id := apitest.StartAnalysis(t, env, fixture.ArchiveFilename)
 			got := apitest.WaitForAnalysisToFinish(t, env, id)
 
 			if got.AnalysisState != "COMPLETED" {
@@ -204,7 +203,7 @@ func TestAnalyzeArchiveWhenAnalysisFailureByCorruptedArchive(t *testing.T) {
 			env.InsertAnalysisSenders(t, previous.ID, fixture.SenderOfAnalysis(previous))
 			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, tt.content(t))
 
-			id := startAnalysis(t, env, fixture.ArchiveFilename)
+			id := apitest.StartAnalysis(t, env, fixture.ArchiveFilename)
 			got := apitest.WaitForAnalysisToFinish(t, env, id)
 
 			if got.AnalysisState != "FAILED" {
@@ -225,16 +224,4 @@ func TestAnalyzeArchiveWhenAnalysisFailureByCorruptedArchive(t *testing.T) {
 				apitest.RequestGetTopSenders(t, env, ""), previous, fixture.SenderOfAnalysis(previous))
 		})
 	}
-}
-
-// startAnalysis starts an analysis of filename with POST /start, and returns
-// the id of the analysis.
-func startAnalysis(t *testing.T, env *apitest.TestEnv, filename string) uuid.UUID {
-	t.Helper()
-	started := apitest.RequirePostStartResponseAccepted(t, apitest.RequestPostStartWithFilename(t, env, filename), filename)
-	id, err := uuid.Parse(started.ID)
-	if err != nil {
-		t.Fatalf("uuid.Parse(%q): %v", started.ID, err)
-	}
-	return id
 }

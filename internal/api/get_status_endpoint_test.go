@@ -184,7 +184,7 @@ func TestGetStatusEndpointReturnsDetailedErrorWhenArchiveIsCorrupted(t *testing.
 			env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, tt.content(t))
 
-			id := startAnalysis(t, env, fixture.ArchiveFilename)
+			id := apitest.StartAnalysis(t, env, fixture.ArchiveFilename)
 
 			requireAnalysisFailsWithError(t, env, id, tt.wantError)
 		})
@@ -202,7 +202,7 @@ func TestGetStatusEndpointReturnsGeneralErrorWhenShuttingDown(t *testing.T) {
 		t.Fatalf("job.Runner.Shutdown: %v", err)
 	}
 
-	id := startAnalysis(t, env, fixture.ArchiveFilename)
+	id := apitest.StartAnalysis(t, env, fixture.ArchiveFilename)
 
 	requireAnalysisFailsWithError(t, env, id, "analysis was interrupted by shutdown")
 }
@@ -233,7 +233,7 @@ func TestGetStatusEndpointHidesDatabaseError(t *testing.T) {
 	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
 	rejectHeartbeats(t, env)
 
-	id := startAnalysis(t, env, fixture.ArchiveFilename)
+	id := apitest.StartAnalysis(t, env, fixture.ArchiveFilename)
 
 	requireAnalysisFailsWithError(t, env, id, "internal error")
 }
@@ -326,18 +326,6 @@ func makeStatusAnalysis(a fixture.Analysis) apitest.StatusAnalysis {
 		s.FinishedAt = &finishedAt
 	}
 	return s
-}
-
-// startAnalysis starts an analysis of filename with POST /start, and returns
-// the id of the analysis.
-func startAnalysis(t *testing.T, env *apitest.TestEnv, filename string) uuid.UUID {
-	t.Helper()
-	started := apitest.RequirePostStartResponseAccepted(t, apitest.RequestPostStartWithFilename(t, env, filename), filename)
-	id, err := uuid.Parse(started.ID)
-	if err != nil {
-		t.Fatalf("uuid.Parse(%q): %v", started.ID, err)
-	}
-	return id
 }
 
 // requireAnalysisFailsWithError waits for the analysis id to finish, and
