@@ -49,7 +49,7 @@ in-memory, and updating metrics to the database periodically.
 
 The [OpenAPI description] is the source of truth for the HTTP API:
 endpoints, parameters, request and response bodies, and status codes.
-This section describes only the behavior behind it.
+This section describes only its behavior.
 
 If an unexpected database client error occurs while handling a request,
 the response is `500`, except in the readiness check.
@@ -59,7 +59,7 @@ the response is `500`, except in the readiness check.
 Example request:
 
 ```shell
-curl -X POST -H 'Content-Type: application/json' -d '{"filename": "enron_mail_20150507.tar.gz"}' 'http://localhost:8080/start'
+curl --json '{"filename": "enron_mail_20150507.tar.gz"}' 'http://localhost:8080/start'
 ```
 
 The `filename` parameter names a file directly inside
@@ -78,6 +78,13 @@ The API process accepts the request only if it has less than
 Both endpoints order analyses by `created_at DESC, id`. Thus, the latest
 completed analysis in `GET /top-senders` is the first `COMPLETED` one in
 that order.
+
+Example requests:
+
+```shell
+curl 'http://localhost:8080/status?analysis_id=adc3d042-1a2e-40ec-a67e-9f7116554027'
+curl 'http://localhost:8080/top-senders'
+```
 
 ### Health checks
 
