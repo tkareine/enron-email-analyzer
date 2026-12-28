@@ -115,8 +115,21 @@ func (r *Runner) runAnalysis(analysisID domain.AnalysisID, archive io.Reader) {
 	// Shutdown cancels r.ctx, but the failure must still be stored.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.ctx), failTimeout)
 	defer cancel()
-	if err := r.database.FailAnalysis(ctx, analysisID, err.Error()); err != nil {
+	if err := r.database.FailAnalysis(ctx, analysisID, r.toFailureMessage(err)); err != nil {
 		slog.Error("mark analysis as failed", "analysis_id", analysisID.String(), "error", err)
+	}
+}
+
+// toFailureMessage returns the reason of err for API clients. It leaves out
+// the details, which may reveal internals such as database addresses.
+func (r *Runner) toFailureMessage(err error) string {
+	switch {
+	case errors.Is(err, analyze.ErrCorruptedArchive):
+		return "archive is corrupted"
+	case r.ctx.Err() != nil:
+		return "analysis was interrupted by shutdown"
+	default:
+		return "internal error"
 	}
 }
 

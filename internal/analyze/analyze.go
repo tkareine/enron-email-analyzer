@@ -5,6 +5,7 @@ import (
 	"archive/tar"
 	"bufio"
 	"bytes"
+	"compress/flate"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -24,16 +25,20 @@ const (
 	maxFromHeaderBytes = 512
 )
 
+// ErrCorruptedArchive means that the content of an archive is invalid.
+var ErrCorruptedArchive = errors.New("archive is corrupted")
+
 var fromPrefix = []byte("From:")
 
 // Archive reads a gzip tar archive in a streaming manner until its end, and
 // returns its metrics. After each message, it calls onMessage with the
 // metrics so far. It returns an error if the archive is corrupted, if ctx
-// is canceled, or if onMessage returns an error.
+// is canceled, or if onMessage returns an error. The error matches
+// ErrCorruptedArchive only if the archive is corrupted.
 func Archive(ctx context.Context, archive io.Reader, onMessage func(domain.AnalysisResult) error) (domain.AnalysisResult, error) {
 	gz, err := gzip.NewReader(archive)
 	if err != nil {
-		return domain.AnalysisResult{}, fmt.Errorf("read gzip header: %w", err)
+		return domain.AnalysisResult{}, fmt.Errorf("read gzip header: %w", maybeWrapCorruptedArchive(err))
 	}
 	defer gz.Close()
 
@@ -50,7 +55,7 @@ func Archive(ctx context.Context, archive io.Reader, onMessage func(domain.Analy
 			break
 		}
 		if err != nil {
-			return domain.AnalysisResult{}, fmt.Errorf("read tar entry: %w", err)
+			return domain.AnalysisResult{}, fmt.Errorf("read tar entry: %w", maybeWrapCorruptedArchive(err))
 		}
 		if hdr.Typeflag != tar.TypeReg {
 			continue
@@ -58,7 +63,7 @@ func Archive(ctx context.Context, archive io.Reader, onMessage func(domain.Analy
 
 		sender, err := readSender(tr, buf)
 		if err != nil {
-			return domain.AnalysisResult{}, fmt.Errorf("read message: %w", err)
+			return domain.AnalysisResult{}, fmt.Errorf("read message: %w", maybeWrapCorruptedArchive(err))
 		}
 		result.MessagesProcessed++
 		if sender == "" {
@@ -74,9 +79,24 @@ func Archive(ctx context.Context, archive io.Reader, onMessage func(domain.Analy
 	// The gzip checksum is at the end of the stream, after the last tar
 	// entry.
 	if _, err := io.Copy(io.Discard, gz); err != nil {
-		return domain.AnalysisResult{}, fmt.Errorf("read end of archive: %w", err)
+		return domain.AnalysisResult{}, fmt.Errorf("read end of archive: %w", maybeWrapCorruptedArchive(err))
 	}
 	return result, nil
+}
+
+// maybeWrapCorruptedArchive makes err match ErrCorruptedArchive if reading an archive
+// failed because of its content, not because of an I/O error.
+func maybeWrapCorruptedArchive(err error) error {
+	var corruptInput flate.CorruptInputError
+	if errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, gzip.ErrHeader) ||
+		errors.Is(err, gzip.ErrChecksum) ||
+		errors.Is(err, tar.ErrHeader) ||
+		errors.As(err, &corruptInput) {
+		return fmt.Errorf("%w: %w", ErrCorruptedArchive, err)
+	}
+	return err
 }
 
 // readSender returns the sender in the headers of message, or an empty
