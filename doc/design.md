@@ -176,7 +176,7 @@ Analyzer API uses two database users:
 - `analyzeradmin` for database migrations, having all privileges on the
   database
 
-- `analyzerapp` for the database queries of HTTP endpoint handlers
+- `analyzerapp` for client workflows
 
 ### Database schema
 
@@ -253,13 +253,13 @@ stale analysis is marked `FAILED` exactly once.
 
 ## Analyzer API shutdown
 
-When an API process receives SIGTERM the first time, the process stops
-all its analysis jobs in `ANALYZING` state and marks them as `FAILED`.
-The process starts an internal timeout of 30 seconds to exit cleanly; if
-the timeout is unmet, the process crashes.
+When an API process receives SIGTERM or SIGINT the first time, the
+process stops all its analysis jobs in `ANALYZING` state and marks them
+as `FAILED`. The process starts an internal timeout of 30 seconds to
+exit cleanly; if the timeout is unmet, the process crashes.
 
-Receiving SIGTERM the second time causes the API process to crash
-immediately without further processing.
+Receiving SIGTERM or SIGINT the second time causes the API process to
+crash immediately without further processing.
 
 ## Dataset measurements
 
