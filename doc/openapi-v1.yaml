@@ -72,8 +72,8 @@ paths:
         "400":
           description: |
             The `Content-Type` is not `application/json`, the request body
-            is not a single JSON object, or `filename` is missing or not a
-            plain filename.
+            is larger than 64 KiB or not a single JSON object, or
+            `filename` is missing or not a plain filename.
           content:
             application/json:
               schema:

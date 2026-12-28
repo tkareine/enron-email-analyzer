@@ -16,6 +16,10 @@ import (
 	"github.com/tkareine/enron-email-analyzer/internal/fixture"
 )
 
+// maxBodyBytes is the greatest size of a request body that POST /start
+// accepts.
+const maxBodyBytes = 64 * 1024
+
 func TestPostStartEndpointAcceptsArchive(t *testing.T) {
 	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
@@ -60,6 +64,17 @@ func TestPostStartEndpointAcceptsRelativeSymlinkPointingWithinArchiveDir(t *test
 	requireDatabaseAnalysisRow(t, env, got.ID, link)
 }
 
+func TestPostStartEndpointAcceptsBodyOfGreatestSize(t *testing.T) {
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
+	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
+	body := padRight(apitest.MakeRequestBody(t, fixture.ArchiveFilename), maxBodyBytes)
+
+	resp := apitest.RequestPostStart(t, env, "application/json", body)
+
+	got := apitest.RequirePostStartResponseAccepted(t, resp, fixture.ArchiveFilename)
+	requireDatabaseAnalysisRow(t, env, got.ID, fixture.ArchiveFilename)
+}
+
 func TestPostStartEndpointRejectsBadRequest(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -84,6 +99,8 @@ func TestPostStartEndpointRejectsBadRequest(t *testing.T) {
 		{"filename is a parent path", "application/json", `{"filename": "../` + fixture.ArchiveFilename + `"}`},
 		{"filename is an absolute path", "application/json", `{"filename": "/etc/passwd"}`},
 		{"filename ends with a path separator", "application/json", `{"filename": "` + fixture.ArchiveFilename + `/"}`},
+		{"body is too large by one byte after the JSON object", "application/json", padRight(apitest.MakeRequestBody(t, fixture.ArchiveFilename), maxBodyBytes+1)},
+		{"body is too large because of filename", "application/json", apitest.MakeRequestBody(t, strings.Repeat("x", maxBodyBytes))},
 	}
 
 	for _, tt := range tests {
@@ -285,6 +302,12 @@ func TestPostStartEndpointAcceptsNewAnalysisAfterPreviousJobFinishes(t *testing.
 	if n := env.CountAnalyses(t); n != 2 {
 		t.Errorf("analyses in database = %d, want 2", n)
 	}
+}
+
+// padRight returns s followed by spaces, size bytes in total. JSON allows
+// whitespace after a value, so padding doesn't affect the validity of a body.
+func padRight(s string, size int) string {
+	return s + strings.Repeat(" ", size-len(s))
 }
 
 // requireDatabaseAnalysisRow asserts that the database has the analysis id of
