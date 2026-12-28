@@ -1,15 +1,21 @@
 package api_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"reflect"
 	"slices"
 	"testing"
+	"testing/iotest"
 	"time"
 	"uuid"
 
 	"github.com/tkareine/enron-email-analyzer/internal/apitest"
+	"github.com/tkareine/enron-email-analyzer/internal/domain"
 	"github.com/tkareine/enron-email-analyzer/internal/fixture"
 )
 
@@ -136,6 +142,101 @@ func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 	}
 }
 
+func TestGetStatusEndpointReturnsGeneralErrorWhenArchiveIsCorrupted(t *testing.T) {
+	files := []fixture.File{
+		{Name: "maildir/mann-k/inbox/1.", Content: fixture.Mail("kay.mann@enron.com", "first")},
+		{Name: "maildir/mann-k/inbox/2.", Content: bytes.Repeat([]byte("x"), 4096)},
+	}
+
+	tests := []struct {
+		name    string
+		content func(t *testing.T) []byte
+	}{
+		{"gzip checksum is wrong", func(t *testing.T) []byte {
+			// The checksum is in the first 4 bytes of the 8-byte gzip trailer.
+			archive := fixture.TarGz(t, files...)
+			archive[len(archive)-8] ^= 0xff
+			return archive
+		}},
+		{"gzip trailer is missing", func(t *testing.T) []byte {
+			archive := fixture.TarGz(t, files...)
+			return archive[:len(archive)-8]
+		}},
+		{"tar entry is truncated", func(t *testing.T) []byte {
+			archive := fixture.Tar(t, files...)
+			return fixture.Gzip(t, archive[:len(archive)/2])
+		}},
+		{"tar header is invalid", func(t *testing.T) []byte {
+			// Changing the name in the header invalidates its checksum.
+			archive := fixture.Tar(t, files...)
+			i := bytes.Index(archive, []byte(files[1].Name))
+			if i < 0 {
+				t.Fatalf("tar header of %s not found", files[1].Name)
+			}
+			archive[i] ^= 0xff
+			return fixture.Gzip(t, archive)
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
+			fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, tt.content(t))
+
+			id := startAnalysis(t, env, fixture.ArchiveFilename)
+
+			requireAnalysisFailsWithError(t, env, id, "archive is corrupted")
+		})
+	}
+}
+
+func TestGetStatusEndpointReturnsGeneralErrorWhenShuttingDown(t *testing.T) {
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
+	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
+	// At shutdown, the API still serves its current requests, which may start
+	// jobs.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := env.Runner.Shutdown(ctx); err != nil {
+		t.Fatalf("job.Runner.Shutdown: %v", err)
+	}
+
+	id := startAnalysis(t, env, fixture.ArchiveFilename)
+
+	requireAnalysisFailsWithError(t, env, id, "analysis was interrupted by shutdown")
+}
+
+func TestGetStatusEndpointHidesArchiveReadError(t *testing.T) {
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
+	analysis := fixture.AnalyzingAnalysis(fixture.AnalysisCreatedAt)
+	env.InsertAnalyses(t, analysis)
+	content := fixture.SmallArchive(t)
+	archive := io.MultiReader(
+		bytes.NewReader(content[:len(content)/2]),
+		iotest.ErrReader(errors.New("read /secret/path: input/output error")))
+	release, ok := env.Runner.TryReserve()
+	if !ok {
+		t.Fatal("job.Runner.TryReserve: no free slot in an idle runner")
+	}
+
+	// Not POST /start, because a file can't be made to fail in the middle.
+	env.Runner.StartAnalysis(release, domain.AnalysisID(analysis.ID), io.NopCloser(archive))
+
+	requireAnalysisFailsWithError(t, env, analysis.ID, "internal error")
+}
+
+func TestGetStatusEndpointHidesDatabaseError(t *testing.T) {
+	// The heartbeat interval is so short that the job sends a heartbeat after
+	// each message.
+	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{HeartbeatInterval: time.Nanosecond})
+	fixture.WriteFile(t, env.ArchiveDir, fixture.ArchiveFilename, fixture.SmallArchive(t))
+	rejectHeartbeats(t, env)
+
+	id := startAnalysis(t, env, fixture.ArchiveFilename)
+
+	requireAnalysisFailsWithError(t, env, id, "internal error")
+}
+
 func TestGetStatusEndpointRejectsMalformedParameter(t *testing.T) {
 	env := apitest.NewTestEnv(t, apitest.TestEnvOptions{})
 	// An analysis exists, so that only the request itself is wrong.
@@ -224,4 +325,55 @@ func makeStatusAnalysis(a fixture.Analysis) apitest.StatusAnalysis {
 		s.FinishedAt = &finishedAt
 	}
 	return s
+}
+
+// startAnalysis starts an analysis of filename with POST /start, and returns
+// the id of the analysis.
+func startAnalysis(t *testing.T, env *apitest.TestEnv, filename string) uuid.UUID {
+	t.Helper()
+	started := apitest.RequirePostStartResponseAccepted(t, apitest.RequestPostStartWithFilename(t, env, filename), filename)
+	id, err := uuid.Parse(started.ID)
+	if err != nil {
+		t.Fatalf("uuid.Parse(%q): %v", started.ID, err)
+	}
+	return id
+}
+
+// requireAnalysisFailsWithError waits for the analysis id to finish, and
+// asserts that it failed with exactly the error want.
+func requireAnalysisFailsWithError(t *testing.T, env *apitest.TestEnv, id uuid.UUID, want string) {
+	t.Helper()
+	got := apitest.WaitForAnalysisToFinish(t, env, id)
+	if got.AnalysisState != "FAILED" {
+		t.Errorf("analysis_state = %q, want FAILED", got.AnalysisState)
+	}
+	if got.Error == nil {
+		t.Errorf("error = null, want %q", want)
+	} else if *got.Error != want {
+		t.Errorf("error = %q, want %q", *got.Error, want)
+	}
+}
+
+// rejectHeartbeats makes the database reject the heartbeats of analyses, but
+// not marking them as failed, until t finishes.
+func rejectHeartbeats(t *testing.T, env *apitest.TestEnv) {
+	t.Helper()
+	// Not t.Context, which is canceled before the cleanup functions run.
+	t.Cleanup(func() {
+		_, err := env.DatabaseAdminPool.Exec(context.Background(), "drop function if exists reject_heartbeat cascade")
+		if err != nil {
+			t.Errorf("drop reject_heartbeat: %v", err)
+		}
+	})
+	_, err := env.DatabaseAdminPool.Exec(
+		t.Context(),
+		`create function reject_heartbeat() returns trigger language plpgsql as
+         $$ begin raise exception 'secret detail'; end $$;
+		 create trigger reject_heartbeat before update on analysis
+		 for each row when (new.analysis_state = 'ANALYZING')
+		 execute function reject_heartbeat()`,
+	)
+	if err != nil {
+		t.Fatalf("create reject_heartbeat: %v", err)
+	}
 }
