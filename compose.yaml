@@ -31,7 +31,7 @@ services:
       POSTGRES_USER: analyzeradmin
       POSTGRES_PASSWORD: analyzeradmin
     configs:
-      - source: create_app_user
+      - source: postgres_create_app_user
         target: /docker-entrypoint-initdb.d/create_app_user.sql
     volumes:
       - ./appdata/postgres:/var/lib/postgresql
@@ -58,6 +58,6 @@ services:
 configs:
   # Runs only when the data directory is empty. The database migrations
   # grant privileges to the user.
-  create_app_user:
+  postgres_create_app_user:
     content: |
       create role analyzerapp login password 'analyzerapp';
