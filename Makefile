@@ -2,10 +2,12 @@ SHELL := bash
 
 BIN_DIR := bin
 APP_NAME := analyzer-api
-TEST_HELPER_PACKAGES := internal/(apitest|fixture)
+
+GO_STATICCHECK_VERSION := v0.8.2
 GO_CONTAINER_IMAGE := golang:1.27.5
+GO_TEST_HELPER_PACKAGES := internal/(apitest|fixture)
+
 NODE_CONTAINER_IMAGE := node:26-alpine
-STATICCHECK_VERSION := v0.8.2
 
 .PHONY: help
 help:
@@ -37,9 +39,9 @@ lint-go-staticcheck:
 lint-go-deps:
 	@set -euo pipefail; \
 	module="$$(go list -m)"; \
-	packages="$$(go list ./... | { grep -vE "^$$module/$(TEST_HELPER_PACKAGES)$$" || true; })"; \
+	packages="$$(go list ./... | { grep -vE "^$$module/$(GO_TEST_HELPER_PACKAGES)$$" || true; })"; \
 	deps="$$(go list -deps $$packages)"; \
-	test_deps="$$(grep -E "^($$module/$(TEST_HELPER_PACKAGES)|testing|github\.com/testcontainers/.*)$$" <<<"$$deps" || true)"; \
+	test_deps="$$(grep -E "^($$module/$(GO_TEST_HELPER_PACKAGES)|testing|github\.com/testcontainers/.*)$$" <<<"$$deps" || true)"; \
 	if [[ -n "$$test_deps" ]]; then \
 	  echo -e "Non-test code depends on test packages:\n$$test_deps" >&2; \
 	  exit 1; \
@@ -52,10 +54,10 @@ lint-go-docker:
 	  --user "$$(id -u):$$(id -g)" \
 	  --env GOCACHE=/tmp/.cache/go-build \
 	  --env STATICCHECK_CACHE=/tmp/.cache/staticcheck \
-	  --volume "$(CURDIR):/work" \
+	  --volume "$(CURDIR):/work:ro" \
 	  --workdir /work \
 	  $(GO_CONTAINER_IMAGE) \
-	  sh -c 'go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) && make lint-go'
+	  sh -c 'go install honnef.co/go/tools/cmd/staticcheck@$(GO_STATICCHECK_VERSION) && make lint-go'
 
 .PHONY: lint-prettier
 lint-prettier:
