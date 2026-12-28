@@ -43,6 +43,17 @@ jobs:
       - run: go install "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK_VERSION"
       - run: make lint-go
 
+  lint-sh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: make lint-shfmt-docker
+      - run: make lint-shellcheck-docker
+        if: ${{ !cancelled() }}
+
   test:
     # Integration tests require Docker for Testcontainers
     runs-on: ubuntu-latest

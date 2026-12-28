@@ -9,12 +9,18 @@ GO_TEST_HELPER_PACKAGES := internal/(apitest|fixture)
 
 NODE_CONTAINER_IMAGE := node:26-alpine
 
+SHFMT_OPTS := --diff
+SHFMT_CONTAINER_IMAGE := mvdan/shfmt:v3.15.0-alpine
+
+export SHELLCHECK_OPTS := -s bash -e SC1090
+SHELLCHECK_CONTAINER_IMAGE := koalaman/shellcheck:v0.12.0
+
 .PHONY: help
 help:
 	@echo -e "$(subst $(newline),\n,$(usage_text))"
 
 .PHONY: lint
-lint: lint-go lint-prettier
+lint: lint-go lint-prettier lint-shfmt lint-shellcheck
 
 .PHONY: lint-go
 lint-go: lint-go-fmt lint-go-vet lint-go-staticcheck lint-go-deps
@@ -75,6 +81,35 @@ lint-prettier-docker:
 	  $(NODE_CONTAINER_IMAGE) \
 	  sh -c 'npm ci --no-audit --no-fund && npm run lint-prettier'
 
+.PHONY: lint-shfmt
+lint-shfmt:
+	shfmt $(SHFMT_OPTS) $$(< .sh-files)
+
+.PHONY: lint-shfmt-docker
+lint-shfmt-docker:
+	docker run \
+	  --rm \
+	  --user "$$(id -u):$$(id -g)" \
+	  --volume "$(CURDIR):/work:ro" \
+	  --workdir /work \
+	  $(SHFMT_CONTAINER_IMAGE) $(SHFMT_OPTS) \
+	  $$(< .sh-files)
+
+.PHONY: lint-shellcheck
+lint-shellcheck:
+	shellcheck $$(< .sh-files)
+
+.PHONY: lint-shellcheck-docker
+lint-shellcheck-docker:
+	docker run \
+	  --rm \
+	  --user "$$(id -u):$$(id -g)" \
+	  --volume "$(CURDIR):/work:ro" \
+	  --workdir /work \
+	  -e SHELLCHECK_OPTS="$(SHELLCHECK_OPTS)" \
+	  $(SHELLCHECK_CONTAINER_IMAGE) \
+	  $$(< .sh-files)
+
 .PHONY: build
 build:
 	go build -o $(BIN_DIR)/$(APP_NAME) ./cmd/$(APP_NAME)
@@ -105,23 +140,27 @@ endef
 define usage_text
 Targets:
 
-  help                  Show this guide
+  help                     Show this guide
 
-  lint                  Run all non-Docker lint targets
-  lint-go               Run all non-Docker lint-go-* targets
-  lint-go-fmt           Run \`gofmt -l\`
-  lint-go-vet           Run \`go vet\`
-  lint-go-staticcheck   Run \`staticcheck\`
-  lint-go-deps          Check that the app doesn't depend on test packages
-  lint-go-docker        Run lint-go target in a Docker container (slow)
-  lint-prettier         Run Prettier on Markdown, JSON, and YAML files
-  lint-prettier-docker  Run lint-prettier target in a Docker container (slow)
+  lint                     Run all non-Docker lint targets
+  lint-go                  Run all non-Docker lint-go-* targets
+  lint-go-fmt              Run \`gofmt -l\`
+  lint-go-vet              Run \`go vet\`
+  lint-go-staticcheck      Run \`staticcheck\`
+  lint-go-deps             Check that the app doesn't depend on test packages
+  lint-go-docker           Run lint-go target in a Docker container (slow)
+  lint-prettier            Run Prettier on Markdown, JSON, and YAML files
+  lint-prettier-docker     Run lint-prettier target in a Docker container (slow)
+  lint-shfmt               Run \`shfmt\`
+  lint-shfmt-docker        Run \`shfmt\` in Docker container
+  lint-shellcheck          Run ShellCheck
+  lint-shellcheck-docker   Run ShellCheck in Docker container
 
-  build                 Build the app to \`$(BIN_DIR)/$(APP_NAME)\`
+  build                    Build the app to \`$(BIN_DIR)/$(APP_NAME)\`
 
-  test                  Run all tests
-  test-unit             Run all unit tests
+  test                     Run all tests
+  test-unit                Run all unit tests
 
-  docker-up             Run \`docker compose up\`
-  docker-down           Run \`docker compose down\`
+  docker-up                Run \`docker compose up\`
+  docker-down              Run \`docker compose down\`
 endef
