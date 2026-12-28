@@ -151,7 +151,8 @@ Partial rankings are never visible.
 
 When encountering a non-fatal error, the job stops and marks its
 analysis as `FAILED`, together with a general message in the `error`
-column. The API logs the detailed message.
+column. If the archive is corrupted, the message also tells how. The API
+logs the detailed message.
 
 Non-fatal errors are:
 

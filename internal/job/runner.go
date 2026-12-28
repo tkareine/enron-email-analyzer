@@ -120,12 +120,13 @@ func (r *Runner) runAnalysis(analysisID domain.AnalysisID, archive io.Reader) {
 	}
 }
 
-// toFailureMessage returns the reason of err for API clients. It leaves out
-// the details, which may reveal internals such as database addresses.
+// toFailureMessage returns the reason of err for API clients. It includes
+// details only if the archive is corrupted, because the details of other
+// errors may reveal internals such as database addresses.
 func (r *Runner) toFailureMessage(err error) string {
 	switch {
 	case errors.Is(err, analyze.ErrCorruptedArchive):
-		return "archive is corrupted"
+		return err.Error()
 	case r.ctx.Err() != nil:
 		return "analysis was interrupted by shutdown"
 	default:

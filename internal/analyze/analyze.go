@@ -38,7 +38,7 @@ var fromPrefix = []byte("From:")
 func Archive(ctx context.Context, archive io.Reader, onMessage func(domain.AnalysisResult) error) (domain.AnalysisResult, error) {
 	gz, err := gzip.NewReader(archive)
 	if err != nil {
-		return domain.AnalysisResult{}, fmt.Errorf("read gzip header: %w", maybeWrapCorruptedArchive(err))
+		return domain.AnalysisResult{}, wrapReadError("read gzip header", err)
 	}
 	defer gz.Close()
 
@@ -55,7 +55,7 @@ func Archive(ctx context.Context, archive io.Reader, onMessage func(domain.Analy
 			break
 		}
 		if err != nil {
-			return domain.AnalysisResult{}, fmt.Errorf("read tar entry: %w", maybeWrapCorruptedArchive(err))
+			return domain.AnalysisResult{}, wrapReadError("read tar entry", err)
 		}
 		if hdr.Typeflag != tar.TypeReg {
 			continue
@@ -63,7 +63,7 @@ func Archive(ctx context.Context, archive io.Reader, onMessage func(domain.Analy
 
 		sender, err := readSender(tr, buf)
 		if err != nil {
-			return domain.AnalysisResult{}, fmt.Errorf("read message: %w", maybeWrapCorruptedArchive(err))
+			return domain.AnalysisResult{}, wrapReadError("read message", err)
 		}
 		result.MessagesProcessed++
 		if sender == "" {
@@ -79,14 +79,16 @@ func Archive(ctx context.Context, archive io.Reader, onMessage func(domain.Analy
 	// The gzip checksum is at the end of the stream, after the last tar
 	// entry.
 	if _, err := io.Copy(io.Discard, gz); err != nil {
-		return domain.AnalysisResult{}, fmt.Errorf("read end of archive: %w", maybeWrapCorruptedArchive(err))
+		return domain.AnalysisResult{}, wrapReadError("read end of archive", err)
 	}
 	return result, nil
 }
 
-// maybeWrapCorruptedArchive makes err match ErrCorruptedArchive if reading an archive
-// failed because of its content, not because of an I/O error.
-func maybeWrapCorruptedArchive(err error) error {
+// wrapReadError wraps err, which is from reading an archive. If the content
+// of the archive caused err, the result matches ErrCorruptedArchive, and its
+// message is suitable for API clients. Otherwise, such as for an I/O error,
+// the message begins with step, the failed step of reading.
+func wrapReadError(step string, err error) error {
 	var corruptInput flate.CorruptInputError
 	if errors.Is(err, io.EOF) ||
 		errors.Is(err, io.ErrUnexpectedEOF) ||
@@ -96,7 +98,7 @@ func maybeWrapCorruptedArchive(err error) error {
 		errors.As(err, &corruptInput) {
 		return fmt.Errorf("%w: %w", ErrCorruptedArchive, err)
 	}
-	return err
+	return fmt.Errorf("%s: %w", step, err)
 }
 
 // readSender returns the sender in the headers of message, or an empty

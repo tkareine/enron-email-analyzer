@@ -142,31 +142,32 @@ func TestGetStatusEndpointReturnsAnalysisFromLocationOfPostStart(t *testing.T) {
 	}
 }
 
-func TestGetStatusEndpointReturnsGeneralErrorWhenArchiveIsCorrupted(t *testing.T) {
+func TestGetStatusEndpointReturnsDetailedErrorWhenArchiveIsCorrupted(t *testing.T) {
 	files := []fixture.File{
 		{Name: "maildir/mann-k/inbox/1.", Content: fixture.Mail("kay.mann@enron.com", "first")},
 		{Name: "maildir/mann-k/inbox/2.", Content: bytes.Repeat([]byte("x"), 4096)},
 	}
 
 	tests := []struct {
-		name    string
-		content func(t *testing.T) []byte
+		name      string
+		wantError string
+		content   func(t *testing.T) []byte
 	}{
-		{"gzip checksum is wrong", func(t *testing.T) []byte {
+		{"gzip checksum is wrong", "archive is corrupted: gzip: invalid checksum", func(t *testing.T) []byte {
 			// The checksum is in the first 4 bytes of the 8-byte gzip trailer.
 			archive := fixture.TarGz(t, files...)
 			archive[len(archive)-8] ^= 0xff
 			return archive
 		}},
-		{"gzip trailer is missing", func(t *testing.T) []byte {
+		{"gzip trailer is missing", "archive is corrupted: unexpected EOF", func(t *testing.T) []byte {
 			archive := fixture.TarGz(t, files...)
 			return archive[:len(archive)-8]
 		}},
-		{"tar entry is truncated", func(t *testing.T) []byte {
+		{"tar entry is truncated", "archive is corrupted: unexpected EOF", func(t *testing.T) []byte {
 			archive := fixture.Tar(t, files...)
 			return fixture.Gzip(t, archive[:len(archive)/2])
 		}},
-		{"tar header is invalid", func(t *testing.T) []byte {
+		{"tar header is invalid", "archive is corrupted: archive/tar: invalid tar header", func(t *testing.T) []byte {
 			// Changing the name in the header invalidates its checksum.
 			archive := fixture.Tar(t, files...)
 			i := bytes.Index(archive, []byte(files[1].Name))
@@ -185,7 +186,7 @@ func TestGetStatusEndpointReturnsGeneralErrorWhenArchiveIsCorrupted(t *testing.T
 
 			id := startAnalysis(t, env, fixture.ArchiveFilename)
 
-			requireAnalysisFailsWithError(t, env, id, "archive is corrupted")
+			requireAnalysisFailsWithError(t, env, id, tt.wantError)
 		})
 	}
 }
