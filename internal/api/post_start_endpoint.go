@@ -13,6 +13,10 @@ import (
 	"strings"
 )
 
+// maxPostStartBodyBytes is the greatest size of the request body of POST
+// /start. The body has only a filename, so this is plenty.
+const maxPostStartBodyBytes = 64 * 1024
+
 type postStartRequest struct {
 	Filename *string `json:"filename"`
 }
@@ -24,6 +28,7 @@ type postStartResponse struct {
 }
 
 func (h *handler) postStartEndpoint(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxPostStartBodyBytes)
 	filename, err := parsePostStartRequest(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
