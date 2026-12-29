@@ -4,7 +4,7 @@ A web service implemented in [Golang] that reads an Enron email archive
 (`.tar.gz`) and reports the top senders over HTTP. Each read is an
 _analysis_, persisted in [PostgreSQL] v19.
 
-See [Requirements](requirements.md).
+See [Requirements].
 
 ## Architecture
 
@@ -316,12 +316,18 @@ the following:
 
 ## Deployment
 
-- **Local:** Docker Compose runs the app and Postgres, with `archives/`
-  mounted read-only as `ANALYZER_API_ARCHIVE_DIR`, and Postgres data
-  directory in `appdata/postgres`.
+To run locally for development and testing purposes, use Docker Compose,
+which builds and runs Analyzer API and runs Postgres. Compose
+bind-mounts the `archives` directory as read-only as
+`ANALYZER_API_ARCHIVE_DIR`, and uses `appdata/postgres` as Postgres data
+directory.
 
-- **Cloud:** small non-root image and JSON logs to stdout. Every replica
-  needs access to the same `ANALYZER_API_ARCHIVE_DIR`.
+To deploy to a cloud environment, run Analyzer API container image via a
+managed service (in Kubernetes, a Deployment is suitable). Each Analyzer
+API replica needs a read-only access to the same volume that serves as
+`ANALYZER_API_ARCHIVE_DIR`; see _Known limitations_ for considering to
+develop the API to support reading archives from an object store
+service. Use a managed service to run the Postgres server.
 
 ## Testing
 
@@ -355,14 +361,19 @@ database, using a small archive in `archives/`.
 
 - API authentication is not implemented
 
-- Archive input directory should be replaced with a managed object store
-  service for cloud deployment
+- There's no data retention policy
 
-- No data retention policy
+- For cloud deployment, consider reading archive files from a managed
+  object store service. This increases complexity and makes it harder to
+  write integration tests.
+
+- No automatic test detects drift between the [OpenAPI description] and
+  its implementation
 
 [C4 container diagram]: https://c4model.com/diagrams/container
 [Golang]: https://go.dev/doc/
 [Mermaid diagrams syntax reference]: https://mermaid.js.org/intro/syntax-reference.html
 [OpenAPI description]: openapi-v1.yaml
 [PostgreSQL]: https://www.postgresql.org/docs/current/index.html
+[Requirements]: requirements.md
 [Testcontainers for Go]: https://golang.testcontainers.org/
