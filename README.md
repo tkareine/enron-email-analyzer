@@ -214,6 +214,7 @@ make test-e2e
 Quick and dirty measurement of maximum memory usage:
 
 ```shell
+docker compose up --detach postgres
 make build
 export ANALYZER_API_MAX_NUM_JOBS=10
 export ANALYZER_API_LOG_LEVEL=INFO
