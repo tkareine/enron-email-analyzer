@@ -234,7 +234,7 @@ for i in {1..60}; do echo "i=$i"; curl --json '{"filename": "enron_mail_20150507
 
 Results on an Apple M2 Pro laptop:
 
-- maximum physical memory usage (resident set size) is about 54.8 MiB
+- maximum physical memory usage (resident set size) is about 53 MiB
 - analyzing the archive takes 7-10 seconds
 
 ## License
