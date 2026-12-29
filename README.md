@@ -3,8 +3,8 @@
 [![CI](https://github.com/tkareine/enron-email-analyzer/actions/workflows/ci.yaml/badge.svg)](https://github.com/tkareine/enron-email-analyzer/actions/workflows/ci.yaml)
 
 Enron email analyzer, or **Analyzer API**, is a web service that reads
-an [Enron email dataset] archive (`.tar.gz`) and reports the top senders
-over HTTP.
+an [Enron email dataset] archive (a `.tar.gz` file) and reports the top
+senders over HTTP.
 
 Documentation:
 
@@ -12,7 +12,7 @@ Documentation:
 - [Design](doc/design.md)
 - [OpenAPI description](doc/openapi-v1.yaml)
 
-This is a toy project for practicing developing a web service
+This is a hobby project for practicing developing a web service
 implemented in [Golang].
 
 ## Run Analyzer API locally
@@ -20,7 +20,7 @@ implemented in [Golang].
 Use [Docker Compose] to run the Analyzer API and a [PostgreSQL] server.
 Docker Compose requires a Docker compatible container runtime.
 
-Start containers with one Analyzer API replica:
+Build and start containers with one Analyzer API replica:
 
 ```shell
 make docker-up
@@ -36,8 +36,8 @@ The containers publish the following ports to the host OS:
 
 By default, the Analyzer API container bind-mounts the
 [archives](archives) directory for reading archives. All API operations
-refer to files in that directory. Treat it as an upload directory
-(compare to a bucket prefix in an object store).
+refer to files in that directory. The API treats it as an upload
+directory (compare to a bucket prefix in an object store service).
 
 See container logs:
 
@@ -45,7 +45,7 @@ See container logs:
 docker compose logs --follow
 ```
 
-Shutdown containers:
+Stop and remove containers:
 
 ```shell
 make docker-down
@@ -58,7 +58,7 @@ Start containers with two Analyzer API replicas:
 docker compose up --build --detach --scale analyzer-api=2
 ```
 
-## Analyze an email archive
+## Using Analyzer API locally
 
 First, get an Enron email archive (download
 [here](https://www.cs.cmu.edu/~enron/enron_mail_20150507.tar.gz)) or use
@@ -135,10 +135,12 @@ Response should be `200 OK`, containing a JSON body:
 }
 ```
 
+For API reference, see the [OpenAPI description](openapi-v1.yaml).
+
 ## Local development
 
 Project's [Makefile](Makefile) provides targets for common tasks. See
-available targets with:
+the available targets with:
 
 ```shell
 make
@@ -170,7 +172,7 @@ Optional software:
 Configure Analyzer API with environment variables:
 
 ```shell
-cp .env.local.sh .env.sh
+cp .env.example.sh .env.sh
 # Edit `.env.sh` to your liking
 source .env.sh
 ```
@@ -219,18 +221,17 @@ export ANALYZER_API_LOG_LEVEL=INFO
 /usr/bin/time -l ./bin/analyzer-api
 ```
 
-In another terminal, request running 60 analysis jobs, requests
-separated by 1 second, against the full Enron mail dataset
+In another terminal, request running 60 analysis jobs, separating each
+request by 1 second, against the full Enron mail dataset
 (`enron_mail_20150507.tar.gz`):
 
 ```shell
 for i in {1..60}; do echo "i=$i"; curl --json '{"filename": "enron_mail_20150507.tar.gz"}' 'http://localhost:8080/start'; sleep 1; done
 ```
 
-(Some requests will fail because of the maximum limit of 10 concurrent
-jobs.)
+(Some requests will fail because of the limit of 10 concurrent jobs.)
 
-Results on Apple M2 Pro laptop:
+Results on an Apple M2 Pro laptop:
 
 - maximum physical memory usage (resident set size) is about 54.8 MiB
 - analyzing the archive takes 7-10 seconds

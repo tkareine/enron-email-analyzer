@@ -1,1 +1,2 @@
+.env.example.sh
 test-e2e/*.sh
