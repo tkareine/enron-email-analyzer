@@ -19,6 +19,14 @@ SHELLCHECK_CONTAINER_IMAGE := koalaman/shellcheck:v0.12.0
 help:
 	@echo -e "$(subst $(newline),\n,$(usage_text))"
 
+.PHONY: clean
+clean:
+	rm -fr $(BIN_DIR)
+
+.PHONY: clobber
+clobber: clean
+	rm -fr node_modules appdata/postgres
+
 .PHONY: lint
 lint: lint-go lint-prettier lint-shfmt lint-shellcheck
 
@@ -145,6 +153,9 @@ define usage_text
 Targets:
 
   help                     Show this guide
+
+  clean                    Delete $(BIN_DIR) directory
+  clobber                  Clean and delete node_modules and appdata/postgres
 
   lint                     Run all non-Docker lint targets
   lint-go                  Run all non-Docker lint-go-* targets
