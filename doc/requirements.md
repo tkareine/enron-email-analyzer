@@ -1,6 +1,8 @@
+# Enron email analyzer: requirements
+
 A cloud-native web service to process the Enron Email 2015 dataset
-(available
-[here](https://www.cs.cmu.edu/~enron/enron_mail_20150507.tar.gz). The
+(download
+[here](https://www.cs.cmu.edu/~enron/enron_mail_20150507.tar.gz)). The
 service reads the dataset and provides metrics over HTTP, providing the
 following endpoints:
 

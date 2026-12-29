@@ -4,7 +4,7 @@ A web service implemented in [Golang] that reads an Enron email archive
 (`.tar.gz`) and reports the top senders over HTTP. Each read is an
 _analysis_, persisted in [PostgreSQL] v19.
 
-Requirements are in [requirements.md](requirements.md).
+See [Requirements](requirements.md).
 
 ## Architecture
 
