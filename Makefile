@@ -67,6 +67,7 @@ lint-go-docker:
 
 .PHONY: lint-prettier
 lint-prettier:
+	npm ci --no-audit --no-fund
 	npm run lint-prettier
 
 .PHONY: lint-prettier-docker
