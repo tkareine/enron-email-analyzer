@@ -21,7 +21,7 @@ help:
 
 .PHONY: clean
 clean:
-	rm -fr $(BIN_DIR)
+	rm -fr "$(BIN_DIR)"
 
 .PHONY: clobber
 clobber: clean
@@ -70,7 +70,7 @@ lint-go-docker:
 	  --env STATICCHECK_CACHE=/tmp/.cache/staticcheck \
 	  --volume "$(CURDIR):/work:ro" \
 	  --workdir /work \
-	  $(GO_CONTAINER_IMAGE) \
+	  "$(GO_CONTAINER_IMAGE)" \
 	  sh -c 'go install honnef.co/go/tools/cmd/staticcheck@$(GO_STATICCHECK_VERSION) && make lint-go'
 
 .PHONY: lint-prettier
@@ -87,7 +87,7 @@ lint-prettier-docker:
 	  --env npm_config_update_notifier=false \
 	  --volume "$(CURDIR):/work" \
 	  --workdir /work \
-	  $(NODE_CONTAINER_IMAGE) \
+	  "$(NODE_CONTAINER_IMAGE)" \
 	  sh -c 'npm ci --no-audit --no-fund && npm run lint-prettier'
 
 .PHONY: lint-shfmt
@@ -101,7 +101,7 @@ lint-shfmt-docker:
 	  --user "$$(id -u):$$(id -g)" \
 	  --volume "$(CURDIR):/work:ro" \
 	  --workdir /work \
-	  $(SHFMT_CONTAINER_IMAGE) $(SHFMT_OPTS) \
+	  "$(SHFMT_CONTAINER_IMAGE)" $(SHFMT_OPTS) \
 	  $$(< .sh-files)
 
 .PHONY: lint-shellcheck
@@ -116,12 +116,12 @@ lint-shellcheck-docker:
 	  --volume "$(CURDIR):/work:ro" \
 	  --workdir /work \
 	  -e SHELLCHECK_OPTS="$(SHELLCHECK_OPTS)" \
-	  $(SHELLCHECK_CONTAINER_IMAGE) \
+	  "$(SHELLCHECK_CONTAINER_IMAGE)" \
 	  $$(< .sh-files)
 
 .PHONY: build
 build:
-	go build -o $(BIN_DIR)/$(APP_NAME) ./cmd/$(APP_NAME)
+	go build -o "$(BIN_DIR)/$(APP_NAME)" "./cmd/$(APP_NAME)"
 
 .PHONY: test
 test:
@@ -154,8 +154,8 @@ Targets:
 
   help                     Show this guide
 
-  clean                    Delete $(BIN_DIR) directory
-  clobber                  Clean and delete node_modules and appdata/postgres
+  clean                    Delete build artifacts (the $(BIN_DIR) directory)
+  clobber                  Run clean and delete node_modules and appdata/postgres
 
   lint                     Run all non-Docker lint targets
   lint-go                  Run all non-Docker lint-go-* targets
