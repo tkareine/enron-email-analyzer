@@ -40,7 +40,6 @@ jobs:
         with:
           node-version-file: package.json
           cache: npm
-      - run: npm ci --no-audit --no-fund
       - run: make lint-prettier
 
   lint-sh:

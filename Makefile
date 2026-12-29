@@ -73,9 +73,13 @@ lint-go-docker:
 	  "$(GO_CONTAINER_IMAGE)" \
 	  sh -c 'go install honnef.co/go/tools/cmd/staticcheck@$(GO_STATICCHECK_VERSION) && make lint-go'
 
-.PHONY: lint-prettier
-lint-prettier:
+# `npm install` produces this file. See:
+# https://docs.npmjs.com/cli/v8/configuring-npm/package-lock-json#hidden-lockfiles
+node_modules/.package-lock.json: package.json package-lock.json
 	npm ci --no-audit --no-fund
+
+.PHONY: lint-prettier
+lint-prettier: node_modules/.package-lock.json
 	npm run lint-prettier
 
 .PHONY: lint-prettier-docker
